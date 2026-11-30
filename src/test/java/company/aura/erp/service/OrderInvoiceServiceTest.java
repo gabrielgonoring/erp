@@ -84,7 +84,7 @@ class OrderInvoiceServiceTest {
             return entity;
         });
 
-        OrderInvoiceResponse response = orderInvoiceService.linkInvoice(200L, request, userPrincipal, orderEntity);
+        OrderInvoiceResponse response = orderInvoiceService.linkInvoice(200L, request, userPrincipal, orderEntity.getId());
 
         assertNotNull(response);
         assertEquals(1L, response.getId());
@@ -106,7 +106,7 @@ class OrderInvoiceServiceTest {
                 .thenReturn(true);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderInvoiceService.linkInvoice(200L, request, userPrincipal, orderEntity)
+                orderInvoiceService.linkInvoice(200L, request, userPrincipal, orderEntity.getId())
         );
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());

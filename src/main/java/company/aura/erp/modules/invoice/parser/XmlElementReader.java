@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +20,8 @@ import java.util.Optional;
 @Slf4j
 @Component
 public class XmlElementReader {
+
+    private static final DateTimeFormatter SPACE_SEPARATED_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     public Optional<Element> findChild(Element parent, String tagName) {
         if (parent == null || StringUtils.isBlank(tagName)) {
@@ -29,6 +32,19 @@ public class XmlElementReader {
             Node node = children.item(i);
             if (isElementWithName(node, tagName)) {
                 return Optional.of((Element) node);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Optional<Element> findChildAny(Element parent, String... tagNames) {
+        if (parent == null || tagNames == null) {
+            return Optional.empty();
+        }
+        for (String tagName : tagNames) {
+            Optional<Element> found = findChild(parent, tagName);
+            if (found.isPresent()) {
+                return found;
             }
         }
         return Optional.empty();
@@ -69,6 +85,19 @@ public class XmlElementReader {
                 .map(String::trim)
                 .filter(StringUtils::isNotBlank)
                 .orElse(null);
+    }
+
+    public String getFirstText(Element parent, String... tagNames) {
+        if (parent == null || tagNames == null) {
+            return null;
+        }
+        for (String tagName : tagNames) {
+            String value = getText(parent, tagName);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
     }
 
     public String getAttribute(Element element, String attributeName) {
@@ -139,10 +168,15 @@ public class XmlElementReader {
         try {
             return LocalDateTime.parse(text);
         } catch (DateTimeParseException ignored) {
-            // fallback to date-only format (legacy NF-e <dEmi>)
+            // fallback to space-separated datetime or date-only format
         }
         try {
-            return LocalDate.parse(text).atStartOfDay();
+            return LocalDateTime.parse(text, SPACE_SEPARATED_DATE_TIME);
+        } catch (DateTimeParseException ignored) {
+            // fallback to date-only format
+        }
+        try {
+            return LocalDate.parse(text.length() >= 10 ? text.substring(0, 10) : text).atStartOfDay();
         } catch (DateTimeParseException ex) {
             log.warn("getLocalDateTime() - WARN - Invalid datetime value for tag={}, value={}", tagName, text);
             return null;

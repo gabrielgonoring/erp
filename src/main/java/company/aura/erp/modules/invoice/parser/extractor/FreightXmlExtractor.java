@@ -22,6 +22,11 @@ public class FreightXmlExtractor implements InvoiceXmlSectionExtractor<InvoiceFr
     @Override
     public InvoiceFreightData extract(InvoiceXmlContext context) {
         log.info("extract() - START - Extracting freight/transport data (<transp>)");
+        if (context.isNfse()) {
+            log.info("extract() - END - NFS-e has no <transp>, returning default NO_FREIGHT");
+            return InvoiceFreightData.builder().build();
+        }
+
         XmlElementReader reader = context.getReader();
         Element transp = reader.findChild(context.getInfNFeElement(), "transp").orElse(null);
 

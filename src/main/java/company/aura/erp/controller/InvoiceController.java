@@ -43,13 +43,8 @@ public class InvoiceController {
             @RequestPart(value = "pdfFile", required = false) MultipartFile pdfFile,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        log.info("createInvoice() - START - companyId={}", userPrincipal != null ? userPrincipal.getCompanyId() : null);
 
         InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, pdfFile, userPrincipal);
-
-        log.info("createInvoice() - END - invoiceId={}, partnerId={}",
-                response != null ? response.getId() : null,
-                response != null ? response.getPartnerId() : null);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -58,13 +53,8 @@ public class InvoiceController {
             @RequestBody @Valid InvoiceImportCatalogItemsRequest request,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        log.info("importCatalogItemsFromXml() - START - invoiceId={}, categoryId={}, companyId={}",
-                request.getInvoiceId(), request.getCategoryId(), userPrincipal.getCompanyId());
 
         InvoiceCatalogItemsImportResponse response = invoiceXmlImportService.importCatalogItemsFromInvoice(request, userPrincipal);
-
-        log.info("importCatalogItemsFromXml() - END - invoiceId={}, created={}, existing={}, skipped={}",
-                request.getInvoiceId(), response.getCreatedCount(), response.getExistingCount(), response.getSkippedCount());
         return ResponseEntity.ok(response);
     }
 
@@ -73,13 +63,8 @@ public class InvoiceController {
             @RequestBody @Valid InvoiceImportCarrierRequest request,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        log.info("createCarrierFromXml() - START - invoiceId={}, companyId={}",
-                request.getInvoiceId(), userPrincipal.getCompanyId());
-
         PartnerResponse response = invoiceXmlImportService.createCarrierFromInvoice(request, userPrincipal);
 
-        log.info("createCarrierFromXml() - END - invoiceId={}, carrierId={}",
-                request.getInvoiceId(), response != null ? response.id() : null);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -88,13 +73,8 @@ public class InvoiceController {
             @RequestBody @Valid InvoiceCreateOrderRequest request,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        log.info("createOrderFromXml() - START - invoiceId={}, companyId={}",
-                request.getInvoiceId(), userPrincipal.getCompanyId());
 
         OrderResponse response = invoiceXmlImportService.createOrderFromInvoice(request, userPrincipal);
-
-        log.info("createOrderFromXml() - END - invoiceId={}, orderId={}",
-                request.getInvoiceId(), response != null ? response.getId() : null);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

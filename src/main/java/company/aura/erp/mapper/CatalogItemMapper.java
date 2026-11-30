@@ -1,6 +1,7 @@
 package company.aura.erp.mapper;
 
 import company.aura.erp.dto.catalog.CatalogPhysicalItemCreateRequest;
+import company.aura.erp.dto.catalog.CatalogServiceItemCreateRequest;
 import company.aura.erp.modules.invoice.domain.InvoiceItemData;
 import company.aura.erp.modules.invoice.domain.InvoiceItemTaxData;
 import org.apache.commons.lang3.StringUtils;
@@ -13,6 +14,7 @@ public class CatalogItemMapper {
 
     private static final String NO_GTIN = "SEM GTIN";
     private static final String DEFAULT_CSOSN = "102";
+    private static final String DEFAULT_SERVICE_UNIT = "UN";
     private static final BigDecimal MIN_UNIT_PRICE = new BigDecimal("0.01");
     private static final BigDecimal MAX_TAX_RATE = new BigDecimal("100.00");
 
@@ -31,16 +33,35 @@ public class CatalogItemMapper {
         return digitsOnly(gtinEan);
     }
 
+    public static String resolveIdentifyingCode(InvoiceItemData item) {
+        if (item == null) {
+            return null;
+        }
+        if (item.isServiceItem()) {
+            return trimToNull(item.getInternalContributorCode());
+        }
+        if (StringUtils.isNotBlank(item.getProductCode())) {
+            return item.getProductCode().trim();
+        }
+        return null;
+    }
+
     public static boolean hasIdentifyingCode(InvoiceItemData item) {
         if (item == null) {
             return false;
         }
-        return isValidGtinEan(item.getGtinEan()) || StringUtils.isNotBlank(item.getProductCode());
+        if (item.isServiceItem()) {
+            return StringUtils.isNotBlank(resolveIdentifyingCode(item));
+        }
+        return isValidGtinEan(item.getGtinEan()) || StringUtils.isNotBlank(resolveIdentifyingCode(item));
     }
 
     public static Optional<String> validateCatalogCreatable(InvoiceItemData item) {
         if (item == null) {
             return Optional.of("Dados do item ausentes no XML.");
+        }
+        if (item.isServiceItem()) {
+            return validateServiceCatalogCreatable(item);
         }
         if (StringUtils.isBlank(item.getDescription())) {
             return Optional.of("Descrição do item (xProd) ausente no XML.");
@@ -55,6 +76,23 @@ public class CatalogItemMapper {
         String cfop = digitsOnly(item.getCfop());
         if (cfop == null || cfop.length() != 4) {
             return Optional.of("CFOP inválido ou ausente no XML (deve conter 4 dígitos).");
+        }
+        BigDecimal resolvedUnitPrice = resolveUnitPrice(item);
+        if (resolvedUnitPrice == null || resolvedUnitPrice.compareTo(MIN_UNIT_PRICE) < 0) {
+            return Optional.of("Valor unitário inválido ou zerado no XML.");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> validateServiceCatalogCreatable(InvoiceItemData item) {
+        if (StringUtils.isBlank(item.getInternalContributorCode())) {
+            return Optional.of("Código interno do contribuinte (cIntContrib) ausente no XML.");
+        }
+        if (StringUtils.isBlank(item.getDescription())) {
+            return Optional.of("Descrição do serviço ausente no XML.");
+        }
+        if (StringUtils.isBlank(item.getLc116ServiceCode())) {
+            return Optional.of("Código de serviço LC 116 ausente no XML.");
         }
         BigDecimal resolvedUnitPrice = resolveUnitPrice(item);
         if (resolvedUnitPrice == null || resolvedUnitPrice.compareTo(MIN_UNIT_PRICE) < 0) {
@@ -100,6 +138,35 @@ public class CatalogItemMapper {
                 icmsRate,
                 pisRate,
                 cofinsRate,
+                categoryId
+        );
+    }
+
+    public static CatalogServiceItemCreateRequest toServiceCreateRequest(InvoiceItemData item, Long categoryId) {
+        if (item == null) {
+            return null;
+        }
+
+        String internalCode = truncate(trimToNull(resolveIdentifyingCode(item)), 50);
+        String description = truncate(trimToNull(item.getDescription()), 255);
+        BigDecimal unitPrice = resolveUnitPrice(item).setScale(2, RoundingMode.HALF_UP);
+        String unitOfMeasure = StringUtils.isNotBlank(item.getUnitOfMeasure())
+                ? truncate(item.getUnitOfMeasure().trim(), 10)
+                : DEFAULT_SERVICE_UNIT;
+        String lc116ServiceCode = truncate(trimToNull(item.getLc116ServiceCode()), 10);
+        String cityTaxCode = truncate(trimToNull(item.getCityTaxCode()), 20);
+        BigDecimal issRate = normalizeRate(item.getIssRate(), BigDecimal.ZERO);
+        Boolean issWithheld = Boolean.TRUE.equals(item.getIssWithheld());
+
+        return new CatalogServiceItemCreateRequest(
+                internalCode,
+                description,
+                unitPrice,
+                unitOfMeasure,
+                lc116ServiceCode,
+                cityTaxCode,
+                issRate,
+                issWithheld,
                 categoryId
         );
     }

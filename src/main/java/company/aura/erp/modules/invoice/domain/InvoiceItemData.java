@@ -13,13 +13,19 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class InvoiceItemData {
     private Integer itemNumber;
+    private boolean serviceItem;
     private String productCode;
+    private String internalContributorCode;
     private String gtinEan;
     private String taxableGtinEan;
     private String description;
     private String ncm;
     private String cest;
     private String cfop;
+    private String lc116ServiceCode;
+    private String cityTaxCode;
+    private BigDecimal issRate;
+    private Boolean issWithheld;
     private String unitOfMeasure;
     private BigDecimal quantity;
     private BigDecimal unitPrice;

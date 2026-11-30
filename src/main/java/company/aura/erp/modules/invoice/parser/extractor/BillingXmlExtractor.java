@@ -23,6 +23,11 @@ public class BillingXmlExtractor implements InvoiceXmlSectionExtractor<InvoiceBi
     @Override
     public InvoiceBillingData extract(InvoiceXmlContext context) {
         log.info("extract() - START - Extracting billing and payment data (<cobr>, <pag>)");
+        if (context.isNfse()) {
+            log.info("extract() - END - NFS-e has no <cobr>/<pag>, returning empty billing data");
+            return InvoiceBillingData.builder().build();
+        }
+
         XmlElementReader reader = context.getReader();
         Element infNFe = context.getInfNFeElement();
 

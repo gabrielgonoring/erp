@@ -2,19 +2,18 @@ package company.aura.erp.service;
 
 import company.aura.erp.dto.catalog.CatalogItemResponse;
 import company.aura.erp.dto.catalog.CatalogPhysicalItemCreateRequest;
+import company.aura.erp.dto.catalog.CatalogServiceItemCreateRequest;
 import company.aura.erp.dto.company.CompanyResponse;
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
 import company.aura.erp.dto.invoice.InvoiceSkippedCatalogItemResponse;
-import company.aura.erp.dto.order.OrderCreateRequest;
-import company.aura.erp.dto.order.OrderItemCreateRequest;
-import company.aura.erp.dto.order.OrderResponse;
-import company.aura.erp.dto.order.OrderShippingRequest;
+import company.aura.erp.dto.order.*;
 import company.aura.erp.dto.partner.PartnerCreateRequest;
 import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.InvoiceEntity;
+import company.aura.erp.enums.InvoicePurpose;
 import company.aura.erp.mapper.CatalogItemMapper;
 import company.aura.erp.mapper.OrderItemMapper;
 import company.aura.erp.mapper.OrderMapper;
@@ -55,6 +54,7 @@ public class InvoiceXmlImportService {
     private final PartnerService partnerService;
     private final OrderService orderService;
     private final CompanyService companyService;
+    private final OrderInvoiceService orderInvoiceService;
 
     @Transactional
     public InvoiceCatalogItemsImportResponse importCatalogItemsFromInvoice(InvoiceImportCatalogItemsRequest request, UserPrincipal currentUser) {
@@ -64,6 +64,13 @@ public class InvoiceXmlImportService {
         log.info("importCatalogItemsFromInvoice() - START - invoiceId={}, companyId={}, categoryId={}", invoiceId, companyId, request.getCategoryId());
 
         LoadedInvoiceXml loaded = invoiceService.loadAndParseXml(invoiceId, companyId);
+
+        return importCatalogItemsFromInvoice(loaded, invoiceId, companyId, request.getCategoryId());
+    }
+
+    private InvoiceCatalogItemsImportResponse importCatalogItemsFromInvoice(LoadedInvoiceXml loaded, Long invoiceId, Long companyId, Long categoryId) {
+        log.info("importCatalogItemsFromInvoice() - START - invoiceId={}, companyId={}, categoryId={}", invoiceId, companyId, categoryId);
+
         List<InvoiceItemData> xmlItems = loaded.parsedXml().getItems();
 
         if (xmlItems == null || xmlItems.isEmpty()) {
@@ -83,7 +90,7 @@ public class InvoiceXmlImportService {
         for (InvoiceItemData xmlItem : xmlItems) {
             processXmlCatalogItem(
                     xmlItem,
-                    request.getCategoryId(),
+                    categoryId,
                     companyId,
                     resolvedInBatch,
                     seenExistingIds,
@@ -147,8 +154,7 @@ public class InvoiceXmlImportService {
         PartnerCreateRequest carrierRequest = PartnerMapper.toCarrierCreateRequest(carrierData);
         PartnerResponse created = partnerService.save(carrierRequest, companyId);
 
-        log.info("createCarrierFromInvoice() - END - invoiceId={}, carrierId={}, document={}",
-                invoiceId, created.id(), created.document());
+        log.info("createCarrierFromInvoice() - END - invoiceId={}, carrierId={}, document={}", invoiceId, created.id(), created.document());
         return created;
     }
 
@@ -162,8 +168,10 @@ public class InvoiceXmlImportService {
         ParsedInvoiceXml parsedXml = loaded.parsedXml();
 
         PartnerResponse partner = resolveExistingOrderPartner(loaded.invoice(), parsedXml, currentUser);
+        Long carrierId = resolveOrCreateCarrierId(parsedXml, companyId);
+        importCatalogItemsFromInvoice(loaded, invoiceId, companyId, null);
+
         List<OrderItemCreateRequest> orderItems = resolveExistingOrderItems(parsedXml.getItems(), companyId, invoiceId);
-        Long carrierId = resolveExistingCarrierId(parsedXml, companyId);
         OrderShippingRequest shipping = OrderShippingMapper.toOrderShippingRequest(parsedXml, carrierId);
         String notes = resolveOrderNotes(request, parsedXml);
 
@@ -171,8 +179,21 @@ public class InvoiceXmlImportService {
 
         OrderResponse createdOrder = orderService.openOrder(orderRequest, companyId);
 
+        linkInvoiceInNewOrder(request, currentUser, createdOrder);
+
         log.info("createOrderFromInvoice() - END - invoiceId={}, orderId={}, partnerId={}, itemsCount={}", invoiceId, createdOrder.getId(), partner.id(), orderItems.size());
         return createdOrder;
+    }
+
+    private void linkInvoiceInNewOrder(InvoiceCreateOrderRequest request, UserPrincipal currentUser, OrderResponse createdOrder) {
+        log.info("linkInvoiceInNewOrder() - [START] - invoiceId: {}, orderId: {}", request.getInvoiceId(), createdOrder.getId());
+
+        LinkOrderInvoice linkOrderInvoice = LinkOrderInvoice.builder()
+                .purpose(InvoicePurpose.PRODUCT)
+                .notes(request.getNotes())
+                .build();
+
+        orderInvoiceService.linkInvoice(request.getInvoiceId(), linkOrderInvoice, currentUser, createdOrder.getId());
     }
 
     private void processXmlCatalogItem(
@@ -186,9 +207,12 @@ public class InvoiceXmlImportService {
             List<InvoiceSkippedCatalogItemResponse> skippedItems
     ) {
         if (!CatalogItemMapper.hasIdentifyingCode(xmlItem)) {
-            log.warn("processXmlCatalogItem() - WARN - Item cannot be identified (missing cProd and valid cEAN) - itemNumber={}", xmlItem != null ? xmlItem.getItemNumber() : null);
+            log.warn("processXmlCatalogItem() - WARN - Item cannot be identified (missing code and valid GTIN) - itemNumber={}", xmlItem != null ? xmlItem.getItemNumber() : null);
             skippedItems.add(buildSkippedItem(
-                    xmlItem, "Item sem código do produto (cProd) e sem GTIN/EAN válido para identificar se já existe no catálogo."
+                    xmlItem,
+                    xmlItem != null && xmlItem.isServiceItem()
+                            ? "Serviço sem código de identificação (cIntContrib) no XML para identificar se já existe no catálogo."
+                            : "Item sem código de identificação (cProd) e sem GTIN/EAN válido para identificar se já existe no catálogo."
             ));
             return;
         }
@@ -210,42 +234,54 @@ public class InvoiceXmlImportService {
             return;
         }
 
-        CatalogPhysicalItemCreateRequest createRequest = CatalogItemMapper.toPhysicalCreateRequest(xmlItem, categoryId);
-        CatalogItemResponse saved = catalogItemService.savePhysical(createRequest, companyId);
+        CatalogItemResponse saved;
+        if (xmlItem.isServiceItem()) {
+            CatalogServiceItemCreateRequest createRequest = CatalogItemMapper.toServiceCreateRequest(xmlItem, categoryId);
+            saved = catalogItemService.saveService(createRequest, companyId);
+        } else {
+            CatalogPhysicalItemCreateRequest createRequest = CatalogItemMapper.toPhysicalCreateRequest(xmlItem, categoryId);
+            saved = catalogItemService.savePhysical(createRequest, companyId);
+        }
         createdItems.add(saved);
         seenExistingIds.add(saved.id());
         registerInBatchCache(xmlItem, saved, resolvedInBatch);
     }
 
     private Optional<CatalogItemResponse> findExistingCatalogItem(InvoiceItemData xmlItem, Long companyId, Map<String, CatalogItemResponse> resolvedInBatch) {
-        if (CatalogItemMapper.isValidGtinEan(xmlItem.getGtinEan())) {
+        if (!xmlItem.isServiceItem() && CatalogItemMapper.isValidGtinEan(xmlItem.getGtinEan())) {
             CatalogItemResponse cached = resolvedInBatch.get("GTIN:" + CatalogItemMapper.normalizeGtinEan(xmlItem.getGtinEan()));
             if (cached != null) {
                 return Optional.of(cached);
             }
         }
-        if (StringUtils.isNotBlank(xmlItem.getProductCode())) {
-            CatalogItemResponse cached = resolvedInBatch.get("CODE:" + xmlItem.getProductCode().trim().toUpperCase());
+        String identifyingCode = CatalogItemMapper.resolveIdentifyingCode(xmlItem);
+        if (StringUtils.isNotBlank(identifyingCode)) {
+            CatalogItemResponse cached = resolvedInBatch.get("CODE:" + identifyingCode.toUpperCase());
             if (cached != null) {
                 return Optional.of(cached);
             }
         }
-        return catalogItemService.findByXmlIdentifiers(companyId, xmlItem.getProductCode(), xmlItem.getGtinEan());
+        return catalogItemService.findByXmlIdentifiers(
+                companyId,
+                identifyingCode,
+                xmlItem.isServiceItem() ? null : xmlItem.getGtinEan()
+        );
     }
 
     private void registerInBatchCache(InvoiceItemData xmlItem, CatalogItemResponse catalogItem, Map<String, CatalogItemResponse> resolvedInBatch) {
-        if (CatalogItemMapper.isValidGtinEan(xmlItem.getGtinEan())) {
+        if (!xmlItem.isServiceItem() && CatalogItemMapper.isValidGtinEan(xmlItem.getGtinEan())) {
             resolvedInBatch.put("GTIN:" + CatalogItemMapper.normalizeGtinEan(xmlItem.getGtinEan()), catalogItem);
         }
-        if (StringUtils.isNotBlank(xmlItem.getProductCode())) {
-            resolvedInBatch.put("CODE:" + xmlItem.getProductCode().trim().toUpperCase(), catalogItem);
+        String identifyingCode = CatalogItemMapper.resolveIdentifyingCode(xmlItem);
+        if (StringUtils.isNotBlank(identifyingCode)) {
+            resolvedInBatch.put("CODE:" + identifyingCode.toUpperCase(), catalogItem);
         }
     }
 
     private InvoiceSkippedCatalogItemResponse buildSkippedItem(InvoiceItemData xmlItem, String reason) {
         return InvoiceSkippedCatalogItemResponse.builder()
                 .itemNumber(xmlItem != null ? xmlItem.getItemNumber() : null)
-                .productCode(xmlItem != null ? xmlItem.getProductCode() : null)
+                .productCode(xmlItem != null ? CatalogItemMapper.resolveIdentifyingCode(xmlItem) : null)
                 .gtinEan(xmlItem != null ? xmlItem.getGtinEan() : null)
                 .description(xmlItem != null ? xmlItem.getDescription() : null)
                 .reason(reason)
@@ -301,7 +337,12 @@ public class InvoiceXmlImportService {
 
         for (InvoiceItemData xmlItem : xmlItems) {
             if (!CatalogItemMapper.hasIdentifyingCode(xmlItem)) {
-                missingItems.add(formatItemLabel(xmlItem, "sem código cProd/GTIN para identificação"));
+                missingItems.add(formatItemLabel(
+                        xmlItem,
+                        xmlItem != null && xmlItem.isServiceItem()
+                                ? "sem código de identificação (cIntContrib)"
+                                : "sem código para identificação"
+                ));
                 continue;
             }
 
@@ -310,8 +351,11 @@ public class InvoiceXmlImportService {
                 continue;
             }
 
+            String identifyingCode = CatalogItemMapper.resolveIdentifyingCode(xmlItem);
             Optional<CatalogItemResponse> existingCatalogItem = catalogItemService.findByXmlIdentifiers(
-                    companyId, xmlItem.getProductCode(), xmlItem.getGtinEan()
+                    companyId,
+                    identifyingCode,
+                    xmlItem.isServiceItem() ? null : xmlItem.getGtinEan()
             );
 
             if (existingCatalogItem.isEmpty()) {
@@ -333,17 +377,26 @@ public class InvoiceXmlImportService {
         return orderItems;
     }
 
-    private Long resolveExistingCarrierId(ParsedInvoiceXml parsedXml, Long companyId) {
+    private Long resolveOrCreateCarrierId(ParsedInvoiceXml parsedXml, Long companyId) {
         if (parsedXml == null || parsedXml.getFreight() == null || parsedXml.getFreight().getCarrier() == null) {
             return null;
         }
-        String carrierDoc = parsedXml.getFreight().getCarrier().getDocument();
-        if (!PartnerMapper.hasValidDocument(carrierDoc)) {
+        InvoiceCarrierData carrierData = parsedXml.getFreight().getCarrier();
+        if (!PartnerMapper.hasValidDocument(carrierData.getDocument())) {
             return null;
         }
-        return partnerService.findByDocumentAndCompanyId(carrierDoc, companyId)
-                .map(PartnerResponse::id)
-                .orElse(null);
+        String normalizedDoc = PartnerMapper.normalizeDocument(carrierData.getDocument());
+        Optional<PartnerResponse> existing = partnerService.findByDocumentAndCompanyId(normalizedDoc, companyId);
+        if (existing.isPresent()) {
+            return existing.get().id();
+        }
+        if (StringUtils.isBlank(carrierData.getName())) {
+            return null;
+        }
+        PartnerCreateRequest carrierRequest = PartnerMapper.toCarrierCreateRequest(carrierData);
+        PartnerResponse created = partnerService.save(carrierRequest, companyId);
+        log.info("resolveOrCreateCarrierId() - Auto-created carrier - carrierId={}, document={}", created.id(), created.document());
+        return created.id();
     }
 
     private String resolveOwnCompanyCnpj(UserPrincipal currentUser) {
@@ -372,10 +425,13 @@ public class InvoiceXmlImportService {
     }
 
     private String formatItemLabel(InvoiceItemData xmlItem, String detail) {
-        String code = StringUtils.isNotBlank(xmlItem.getProductCode()) ? xmlItem.getProductCode() : xmlItem.getGtinEan();
-        String desc = StringUtils.isNotBlank(xmlItem.getDescription()) ? xmlItem.getDescription() : "sem descrição";
+        String identifyingCode = CatalogItemMapper.resolveIdentifyingCode(xmlItem);
+        String code = StringUtils.isNotBlank(identifyingCode)
+                ? identifyingCode
+                : (xmlItem != null && !xmlItem.isServiceItem() ? xmlItem.getGtinEan() : null);
+        String desc = xmlItem != null && StringUtils.isNotBlank(xmlItem.getDescription()) ? xmlItem.getDescription() : "sem descrição";
         return String.format("Item %s (%s - %s): %s",
-                xmlItem.getItemNumber() != null ? xmlItem.getItemNumber() : "?",
+                xmlItem != null && xmlItem.getItemNumber() != null ? xmlItem.getItemNumber() : "?",
                 StringUtils.isNotBlank(code) ? code : "sem código",
                 desc,
                 detail);

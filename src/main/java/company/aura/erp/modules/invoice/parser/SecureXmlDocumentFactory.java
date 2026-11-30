@@ -1,5 +1,6 @@
 package company.aura.erp.modules.invoice.parser;
 
+import company.aura.erp.enums.DocumentType;
 import company.aura.erp.modules.invoice.exception.InvoiceXmlParseException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,15 @@ public class SecureXmlDocumentFactory {
     private static final String TAG_NFE = "NFe";
     private static final String TAG_INF_NFE = "infNFe";
     private static final String TAG_PROT_NFE = "protNFe";
+    private static final String TAG_NFSE_ABRASF = "Nfse";
+    private static final String TAG_INF_NFSE_ABRASF = "InfNfse";
+    private static final String TAG_DECLARACAO_ABRASF = "DeclaracaoPrestacaoServico";
+    private static final String TAG_INF_DECLARACAO_ABRASF = "InfDeclaracaoPrestacaoServico";
+    private static final String TAG_INF_RPS_ABRASF = "InfRps";
+    private static final String TAG_NFSE_NACIONAL = "NFSe";
+    private static final String TAG_INF_NFSE_NACIONAL = "infNFSe";
+    private static final String TAG_DPS_NACIONAL = "DPS";
+    private static final String TAG_INF_DPS_NACIONAL = "infDPS";
 
     private final XmlElementReader elementReader;
 
@@ -84,24 +94,74 @@ public class SecureXmlDocumentFactory {
             Document document = builder.parse(new ByteArrayInputStream(cleanBytes));
             document.getDocumentElement().normalize();
 
-            Element nfeElement = findElementByLocalName(document, TAG_NFE);
             Element infNFeElement = findElementByLocalName(document, TAG_INF_NFE);
-            if (infNFeElement == null) {
-                throw new InvoiceXmlParseException("XML inválido: tag obrigatória <infNFe> não encontrada na nota fiscal.");
+            if (infNFeElement != null) {
+                Element nfeElement = findElementByLocalName(document, TAG_NFE);
+                Element protNFeElement = findElementByLocalName(document, TAG_PROT_NFE);
+
+                InvoiceXmlContext context = InvoiceXmlContext.builder()
+                        .document(document)
+                        .documentType(DocumentType.NFE)
+                        .nfeElement(nfeElement)
+                        .infNFeElement(infNFeElement)
+                        .protNFeElement(protNFeElement)
+                        .reader(elementReader)
+                        .build();
+
+                log.info("createContext() - END - type=NFE, infNFeId={}, hasProtNFe={}",
+                        elementReader.getAttribute(infNFeElement, "Id"), protNFeElement != null);
+                return context;
             }
-            Element protNFeElement = findElementByLocalName(document, TAG_PROT_NFE);
 
-            InvoiceXmlContext context = InvoiceXmlContext.builder()
-                    .document(document)
-                    .nfeElement(nfeElement)
-                    .infNFeElement(infNFeElement)
-                    .protNFeElement(protNFeElement)
-                    .reader(elementReader)
-                    .build();
+            Element infNfseNacional = findElementByLocalName(document, TAG_INF_NFSE_NACIONAL);
+            if (infNfseNacional != null) {
+                Element nfseElement = findElementByLocalName(document, TAG_NFSE_NACIONAL);
+                Element infDps = elementReader.findChild(infNfseNacional, TAG_DPS_NACIONAL)
+                        .flatMap(dps -> elementReader.findChild(dps, TAG_INF_DPS_NACIONAL))
+                        .orElseGet(() -> findElementByLocalName(document, TAG_INF_DPS_NACIONAL));
 
-            log.info("createContext() - END - infNFeId={}, hasProtNFe={}",
-                    elementReader.getAttribute(infNFeElement, "Id"), protNFeElement != null);
-            return context;
+                InvoiceXmlContext context = InvoiceXmlContext.builder()
+                        .document(document)
+                        .documentType(DocumentType.NFSE)
+                        .nfseElement(nfseElement)
+                        .infNfseElement(infNfseNacional)
+                        .declaracaoElement(infDps)
+                        .nacionalNfse(true)
+                        .reader(elementReader)
+                        .build();
+
+                log.info("createContext() - END - type=NFSE_NACIONAL, infNFSeId={}, hasInfDPS={}",
+                        elementReader.getAttribute(infNfseNacional, "Id"), infDps != null);
+                return context;
+            }
+
+            Element infNfseAbrasf = findElementByLocalName(document, TAG_INF_NFSE_ABRASF);
+            if (infNfseAbrasf != null) {
+                Element nfseElement = findElementByLocalName(document, TAG_NFSE_ABRASF);
+                Element declaracaoElement = elementReader.findChild(infNfseAbrasf, TAG_DECLARACAO_ABRASF)
+                        .flatMap(decl -> elementReader.findChild(decl, TAG_INF_DECLARACAO_ABRASF))
+                        .or(() -> elementReader.findChild(infNfseAbrasf, TAG_INF_DECLARACAO_ABRASF))
+                        .orElseGet(() -> {
+                            Element foundDecl = findElementByLocalName(document, TAG_INF_DECLARACAO_ABRASF);
+                            return foundDecl != null ? foundDecl : findElementByLocalName(document, TAG_INF_RPS_ABRASF);
+                        });
+
+                InvoiceXmlContext context = InvoiceXmlContext.builder()
+                        .document(document)
+                        .documentType(DocumentType.NFSE)
+                        .nfseElement(nfseElement)
+                        .infNfseElement(infNfseAbrasf)
+                        .declaracaoElement(declaracaoElement)
+                        .nacionalNfse(false)
+                        .reader(elementReader)
+                        .build();
+
+                log.info("createContext() - END - type=NFSE_ABRASF, infNfseId={}, hasDeclaracao={}",
+                        elementReader.getAttribute(infNfseAbrasf, "Id"), declaracaoElement != null);
+                return context;
+            }
+
+            throw new InvoiceXmlParseException("XML inválido: tag obrigatória <infNFe>, <InfNfse> ou <infNFSe> não encontrada na nota fiscal.");
         } catch (InvoiceXmlParseException ex) {
             throw ex;
         } catch (SAXException | IOException | ParserConfigurationException ex) {

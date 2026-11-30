@@ -277,6 +277,191 @@ class InvoiceXmlReaderServiceTest {
             </nfeProc>
             """;
 
+    private static final String ABRASF_NFSE_V2_XML = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <CompNfse xmlns="http://www.abrasf.org.br/nfse.xsd">
+              <Nfse versao="2.04">
+                <InfNfse Id="nfse_550">
+                  <Numero>550</Numero>
+                  <CodigoVerificacao>ABC1-9988</CodigoVerificacao>
+                  <DataEmissao>2026-11-28T09:30:00-03:00</DataEmissao>
+                  <OutrasInformacoes>Serviço prestado conforme contrato mensal.</OutrasInformacoes>
+                  <ValoresNfse>
+                    <BaseCalculo>1900.00</BaseCalculo>
+                    <Aliquota>5.00</Aliquota>
+                    <ValorIss>95.00</ValorIss>
+                    <ValorLiquidoNfse>1900.00</ValorLiquidoNfse>
+                  </ValoresNfse>
+                  <PrestadorServico>
+                    <IdentificacaoPrestador>
+                      <CpfCnpj>
+                        <Cnpj>12.345.678/0001-95</Cnpj>
+                      </CpfCnpj>
+                      <InscricaoMunicipal>112233</InscricaoMunicipal>
+                    </IdentificacaoPrestador>
+                    <RazaoSocial>AURA TECNOLOGIA LTDA</RazaoSocial>
+                    <NomeFantasia>AURA TECH</NomeFantasia>
+                    <Endereco>
+                      <Endereco>Av Paulista</Endereco>
+                      <Numero>1000</Numero>
+                      <Complemento>Sala 12</Complemento>
+                      <Bairro>Bela Vista</Bairro>
+                      <CodigoMunicipio>3550308</CodigoMunicipio>
+                      <Uf>SP</Uf>
+                      <Cep>01310-100</Cep>
+                    </Endereco>
+                    <Contato>
+                      <Telefone>(11) 3333-4444</Telefone>
+                      <Email>nfse@auratech.com.br</Email>
+                    </Contato>
+                  </PrestadorServico>
+                  <OrgaoGerador>
+                    <CodigoMunicipio>3550308</CodigoMunicipio>
+                    <Uf>SP</Uf>
+                  </OrgaoGerador>
+                  <DeclaracaoPrestacaoServico>
+                    <InfDeclaracaoPrestacaoServico>
+                      <Rps>
+                        <IdentificacaoRps>
+                          <Numero>120</Numero>
+                          <Serie>2</Serie>
+                          <Tipo>1</Tipo>
+                        </IdentificacaoRps>
+                      </Rps>
+                      <Competencia>2026-11-28</Competencia>
+                      <Servico>
+                        <Valores>
+                          <ValorServicos>2000.00</ValorServicos>
+                          <DescontoIncondicionado>100.00</DescontoIncondicionado>
+                          <ValorPis>13.00</ValorPis>
+                          <ValorCofins>60.00</ValorCofins>
+                          <ValorIss>95.00</ValorIss>
+                          <Aliquota>5.00</Aliquota>
+                          <IssRetido>2</IssRetido>
+                        </Valores>
+                        <ItemListaServico>01.07</ItemListaServico>
+                        <CodigoTributacaoMunicipio>0107001</CodigoTributacaoMunicipio>
+                        <Discriminacao>Suporte técnico e manutenção de sistemas</Discriminacao>
+                      </Servico>
+                      <Tomador>
+                        <IdentificacaoTomador>
+                          <CpfCnpj>
+                            <Cnpj>98.765.432/0001-88</Cnpj>
+                          </CpfCnpj>
+                          <InscricaoMunicipal>445566</InscricaoMunicipal>
+                        </IdentificacaoTomador>
+                        <RazaoSocial>CLIENTE TOMADOR SERVICOS LTDA</RazaoSocial>
+                        <Endereco>
+                          <Endereco>Rua Vergueiro</Endereco>
+                          <Numero>500</Numero>
+                          <Bairro>Liberdade</Bairro>
+                          <CodigoMunicipio>3550308</CodigoMunicipio>
+                          <Uf>SP</Uf>
+                          <Cep>01504000</Cep>
+                        </Endereco>
+                        <Contato>
+                          <Telefone>11988887777</Telefone>
+                          <Email>financeiro@clientetomador.com.br</Email>
+                        </Contato>
+                      </Tomador>
+                    </InfDeclaracaoPrestacaoServico>
+                  </DeclaracaoPrestacaoServico>
+                </InfNfse>
+              </Nfse>
+            </CompNfse>
+            """;
+
+    private static final String NACIONAL_NFSE_XML = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <NFSe versao="1.00" xmlns="http://www.sped.fazenda.gov.br/nfse">
+              <infNFSe Id="NFS35503082212345678000195000000000012326111234567890">
+                <xLocEmi>Sao Paulo</xLocEmi>
+                <nNFSe>789</nNFSe>
+                <cLocIncid>3550308</cLocIncid>
+                <xTribNac>Consultoria em TI</xTribNac>
+                <verAplic>NFSeNacional_1.0</verAplic>
+                <ambGer>2</ambGer>
+                <tpEmis>1</tpEmis>
+                <cStat>100</cStat>
+                <dhProc>2026-11-29T14:20:00-03:00</dhProc>
+                <nDFSe>9900112233</nDFSe>
+                <emit>
+                  <CNPJ>55555555000155</CNPJ>
+                  <IM>334455</IM>
+                  <xNome>PRESTADOR NACIONAL LTDA</xNome>
+                  <xFant>PRESTADOR NACIONAL</xFant>
+                  <enderNac>
+                    <xLgr>Av Brigadeiro Faria Lima</xLgr>
+                    <nro>2000</nro>
+                    <xBairro>Pinheiros</xBairro>
+                    <cMun>3550308</cMun>
+                    <UF>SP</UF>
+                    <CEP>01451000</CEP>
+                  </enderNac>
+                  <fone>1140028922</fone>
+                  <email>contato@prestadornacional.com.br</email>
+                </emit>
+                <valores>
+                  <pAliqAplic>3.00</pAliqAplic>
+                  <vISSQN>45.00</vISSQN>
+                  <vLiq>1455.00</vLiq>
+                </valores>
+                <DPS versao="1.00">
+                  <infDPS Id="DPS355030825555555500015500001000000000000789">
+                    <tpAmb>2</tpAmb>
+                    <dhEmi>2026-11-29T14:19:00-03:00</dhEmi>
+                    <serie>3</serie>
+                    <nDPS>789</nDPS>
+                    <toma>
+                      <CPF>12345678909</CPF>
+                      <xNome>MARIA TOMADORA PESSOA FISICA</xNome>
+                      <end>
+                        <endNac>
+                          <cMun>3550308</cMun>
+                          <CEP>04538132</CEP>
+                        </endNac>
+                        <xLgr>Rua Funchal</xLgr>
+                        <nro>300</nro>
+                        <xBairro>Vila Olimpia</xBairro>
+                      </end>
+                      <fone>11977776666</fone>
+                      <email>maria@tomadora.com</email>
+                    </toma>
+                    <serv>
+                      <cServ>
+                        <cTribNac>010701</cTribNac>
+                        <cTribMun>010701001</cTribMun>
+                        <xDescServ>Consultoria em arquitetura de software</xDescServ>
+                        <cIntContrib>SERV-INT-01</cIntContrib>
+                      </cServ>
+                      <infoCompl>
+                        <xInfComp>Observacao complementar NFSe Nacional</xInfComp>
+                      </infoCompl>
+                    </serv>
+                    <valores>
+                      <vServPrest>
+                        <vServ>1500.00</vServ>
+                      </vServPrest>
+                      <trib>
+                        <tribMun>
+                          <tribISSQN>1</tribISSQN>
+                          <tpRetISSQN>2</tpRetISSQN>
+                          <pAliq>3.00</pAliq>
+                        </tribMun>
+                        <tribFed>
+                          <piscofins>
+                            <vPis>9.75</vPis>
+                            <vCofins>45.00</vCofins>
+                          </piscofins>
+                        </tribFed>
+                      </trib>
+                    </valores>
+                  </infDPS>
+                </DPS>
+              </infNFSe>
+            </NFSe>
+            """;
+
     @BeforeEach
     void setUp() {
         XmlElementReader elementReader = new XmlElementReader();
@@ -336,6 +521,7 @@ class InvoiceXmlReaderServiceTest {
 
         assertEquals(1, parsed.getItems().size());
         InvoiceItemData item = parsed.getItems().get(0);
+        assertFalse(item.isServiceItem());
         assertEquals(1, item.getItemNumber());
         assertEquals("PROD-001", item.getProductCode());
         assertEquals("84713012", item.getNcm());
@@ -380,6 +566,149 @@ class InvoiceXmlReaderServiceTest {
         assertEquals(1, additionalInfo.getTaxpayerObservations().size());
         assertEquals("VENDEDOR", additionalInfo.getTaxpayerObservations().get(0).getField());
         assertEquals("Gabriel", additionalInfo.getTaxpayerObservations().get(0).getText());
+    }
+
+    @Test
+    @DisplayName("Deve ler XML de NFS-e padrão ABRASF e mapear prestador, tomador, serviço e totais")
+    void shouldReadAbrasfNfseXmlSuccessfully() {
+        ParsedInvoiceXml parsed = readerService.read(ABRASF_NFSE_V2_XML);
+
+        assertNotNull(parsed);
+        InvoiceIdentificationData id = parsed.getIdentification();
+        assertEquals(DocumentType.NFSE, id.getDocumentType());
+        assertEquals(EnvironmentType.PRD, id.getEnvironment());
+        assertEquals(550, id.getInvoiceNumber());
+        assertEquals(2, id.getSeries());
+        assertEquals(1, id.getOperationType());
+        assertEquals("ABC1-9988", id.getAccessKey());
+        assertEquals(LocalDateTime.of(2026, 11, 28, 9, 30, 0), id.getIssuedAt());
+
+        assertNotNull(parsed.getProtocol());
+        assertEquals("ABC1-9988", parsed.getProtocol().getAuthorizationProtocol());
+        assertTrue(parsed.getProtocol().isAuthorized());
+
+        InvoicePartnerData emitter = parsed.getEmitter();
+        assertNotNull(emitter);
+        assertEquals(PersonType.PJ, emitter.getPersonType());
+        assertEquals("12345678000195", emitter.getDocument());
+        assertEquals("AURA TECNOLOGIA LTDA", emitter.getName());
+        assertEquals("1133334444", emitter.getPhone());
+        assertEquals("nfse@auratech.com.br", emitter.getEmail());
+        assertEquals("01310100", emitter.getAddress().getZipCode());
+
+        InvoicePartnerData recipient = parsed.getRecipient();
+        assertNotNull(recipient);
+        assertEquals(PersonType.PJ, recipient.getPersonType());
+        assertEquals("98765432000188", recipient.getDocument());
+        assertEquals("CLIENTE TOMADOR SERVICOS LTDA", recipient.getName());
+        assertEquals("financeiro@clientetomador.com.br", recipient.getEmail());
+        assertEquals("01504000", recipient.getAddress().getZipCode());
+
+        assertEquals(1, parsed.getItems().size());
+        InvoiceItemData service = parsed.getItems().get(0);
+        assertTrue(service.isServiceItem());
+        assertNull(service.getInternalContributorCode());
+        assertNull(service.getProductCode());
+        assertEquals("01.07", service.getLc116ServiceCode());
+        assertEquals("0107001", service.getCityTaxCode());
+        assertEquals("Suporte técnico e manutenção de sistemas", service.getDescription());
+        assertEquals("UN", service.getUnitOfMeasure());
+        assertEquals(BigDecimal.ONE, service.getQuantity());
+        assertEquals(new BigDecimal("2000.00"), service.getUnitPrice());
+        assertEquals(new BigDecimal("100.00"), service.getDiscountAmount());
+        assertEquals(new BigDecimal("1900.00"), service.getNetTotalPrice());
+        assertEquals(new BigDecimal("5.00"), service.getIssRate());
+        assertFalse(service.getIssWithheld());
+
+        assertEquals(new BigDecimal("1900.00"), parsed.getTotals().getTotalAmount());
+        assertEquals(new BigDecimal("100.00"), parsed.getTotals().getDiscountAmount());
+        assertEquals(FreightMode.NO_FREIGHT, parsed.getFreight().getFreightMode());
+        assertEquals("Serviço prestado conforme contrato mensal.", parsed.getAdditionalInfo().getTaxpayerInfo());
+
+        InvoicePartnerData counterpartyWhenSupplier = readerService.resolveCounterpartyPartner(parsed, "98.765.432/0001-88");
+        assertEquals("12345678000195", counterpartyWhenSupplier.getDocument());
+
+        UserPrincipal user = UserPrincipal.builder()
+                .id(1L)
+                .companyId(10L)
+                .email("user@company.com")
+                .authorities(Collections.emptyList())
+                .build();
+        InvoiceEntity entity = InvoiceMapper.buildInvoiceEntity(user, 5L, parsed, "https://r2/nfse.xml", "https://r2/nfse.pdf");
+        assertEquals(DocumentType.NFSE, entity.getDocumentType());
+        assertEquals(550, entity.getInvoiceNumber());
+        assertEquals("ABC1-9988", entity.getAuthorizationProtocol());
+        assertEquals("ABC1-9988", entity.getAccessKey());
+        assertEquals(new BigDecimal("1900.00"), entity.getTotalAmount());
+    }
+
+    @Test
+    @DisplayName("Deve ler XML de NFS-e Padrão Nacional (SPED) incluindo accessKey e cIntContrib")
+    void shouldReadNacionalNfseXmlSuccessfully() {
+        ParsedInvoiceXml parsed = readerService.read(NACIONAL_NFSE_XML);
+
+        assertNotNull(parsed);
+        assertEquals(DocumentType.NFSE, parsed.getIdentification().getDocumentType());
+        assertEquals(EnvironmentType.STG, parsed.getIdentification().getEnvironment());
+        assertEquals(789, parsed.getIdentification().getInvoiceNumber());
+        assertEquals(3, parsed.getIdentification().getSeries());
+        assertEquals("35503082212345678000195000000000012326111234567890", parsed.getIdentification().getAccessKey());
+        assertEquals("9900112233", parsed.getProtocol().getAuthorizationProtocol());
+        assertTrue(parsed.getProtocol().isAuthorized());
+
+        InvoicePartnerData emitter = parsed.getEmitter();
+        assertEquals(PersonType.PJ, emitter.getPersonType());
+        assertEquals("55555555000155", emitter.getDocument());
+        assertEquals("PRESTADOR NACIONAL LTDA", emitter.getName());
+        assertEquals("01451000", emitter.getAddress().getZipCode());
+
+        InvoicePartnerData recipient = parsed.getRecipient();
+        assertEquals(PersonType.PF, recipient.getPersonType());
+        assertEquals("12345678909", recipient.getDocument());
+        assertEquals("MARIA TOMADORA PESSOA FISICA", recipient.getName());
+        assertEquals("Rua Funchal", recipient.getAddress().getStreet());
+        assertEquals("3550308", recipient.getAddress().getIbgeCityCode());
+        assertEquals("04538132", recipient.getAddress().getZipCode());
+
+        assertEquals(1, parsed.getItems().size());
+        InvoiceItemData item = parsed.getItems().get(0);
+        assertTrue(item.isServiceItem());
+        assertEquals("010701", item.getLc116ServiceCode());
+        assertEquals("010701001", item.getCityTaxCode());
+        assertEquals("SERV-INT-01", item.getInternalContributorCode());
+        assertEquals("SERV-INT-01", item.getProductCode());
+        assertEquals("Consultoria em arquitetura de software", item.getDescription());
+        assertEquals(new BigDecimal("1500.00"), item.getUnitPrice());
+        assertEquals(new BigDecimal("3.00"), item.getIssRate());
+        assertTrue(item.getIssWithheld());
+
+        assertEquals(new BigDecimal("1455.00"), parsed.getTotals().getTotalAmount());
+        assertEquals("Observacao complementar NFSe Nacional", parsed.getAdditionalInfo().getTaxpayerInfo());
+
+        UserPrincipal user = UserPrincipal.builder()
+                .id(1L)
+                .companyId(10L)
+                .email("user@company.com")
+                .authorities(Collections.emptyList())
+                .build();
+        InvoiceEntity entity = InvoiceMapper.buildInvoiceEntity(user, 5L, parsed, "https://r2/nfse-nac.xml", "https://r2/nfse-nac.pdf");
+        assertEquals("35503082212345678000195000000000012326111234567890", entity.getAccessKey());
+    }
+
+    @Test
+    @DisplayName("Não deve preencher código interno de serviço na NFS-e Nacional quando cIntContrib estiver ausente")
+    void shouldLeaveServiceInternalCodeNullWhenCIntContribMissing() {
+        String xmlWithoutCIntContrib = NACIONAL_NFSE_XML.replace("<cIntContrib>SERV-INT-01</cIntContrib>", "");
+
+        ParsedInvoiceXml parsed = readerService.read(xmlWithoutCIntContrib);
+
+        assertEquals(1, parsed.getItems().size());
+        InvoiceItemData item = parsed.getItems().get(0);
+        assertTrue(item.isServiceItem());
+        assertNull(item.getInternalContributorCode());
+        assertNull(item.getProductCode());
+        assertEquals("010701", item.getLc116ServiceCode());
+        assertEquals("010701001", item.getCityTaxCode());
     }
 
     @Test

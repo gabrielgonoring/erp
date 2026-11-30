@@ -527,7 +527,7 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é possível vincular nota fiscal a um pedido cancelado.");
         }
 
-        OrderInvoiceResponse response = orderInvoiceService.linkInvoice(invoiceId, request, currentUser, order);
+        OrderInvoiceResponse response = orderInvoiceService.linkInvoice(invoiceId, request, currentUser, order.getId());
         log.info("linkInvoice() - END - orderId={}, invoiceId={}", orderId, invoiceId);
         return response;
     }

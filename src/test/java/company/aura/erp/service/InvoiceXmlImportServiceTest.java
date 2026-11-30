@@ -3,6 +3,8 @@ package company.aura.erp.service;
 import company.aura.erp.dto.catalog.CatalogItemResponse;
 import company.aura.erp.dto.catalog.CatalogPhysicalItemCreateRequest;
 import company.aura.erp.dto.catalog.CatalogPhysicalItemResponse;
+import company.aura.erp.dto.catalog.CatalogServiceItemCreateRequest;
+import company.aura.erp.dto.catalog.CatalogServiceItemResponse;
 import company.aura.erp.dto.company.CompanyResponse;
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
@@ -14,6 +16,7 @@ import company.aura.erp.dto.partner.PartnerCreateRequest;
 import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.OrderStatus;
 import company.aura.erp.enums.PersonType;
 import company.aura.erp.modules.invoice.domain.InvoiceCarrierData;
@@ -70,6 +73,9 @@ class InvoiceXmlImportServiceTest {
 
     @Mock
     private CompanyService companyService;
+
+    @Mock
+    private OrderInvoiceService orderInvoiceService;
 
     @InjectMocks
     private InvoiceXmlImportService importService;
@@ -200,6 +206,112 @@ class InvoiceXmlImportServiceTest {
     }
 
     @Test
+    @DisplayName("Deve importar item de serviço de XML NFS-e usando cIntContrib como internalCode")
+    void importCatalogItemsFromNfseSuccess() {
+        InvoiceItemData newService = InvoiceItemData.builder()
+                .itemNumber(1)
+                .serviceItem(true)
+                .productCode("SERV-INT-01")
+                .internalContributorCode("SERV-INT-01")
+                .lc116ServiceCode("01.07")
+                .cityTaxCode("0107001")
+                .description("Suporte técnico mensal")
+                .unitOfMeasure("UN")
+                .quantity(BigDecimal.ONE)
+                .unitPrice(new BigDecimal("2000.00"))
+                .totalPrice(new BigDecimal("2000.00"))
+                .issRate(new BigDecimal("5.00"))
+                .issWithheld(true)
+                .build();
+
+        ParsedInvoiceXml parsedNfse = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder().documentType(DocumentType.NFSE).build())
+                .items(List.of(newService))
+                .build();
+
+        CatalogItemResponse savedService = buildServiceCatalogItemResponse(2001L, "SERV-INT-01", "Suporte técnico mensal", "2000.00");
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedNfse));
+        when(catalogItemService.findByXmlIdentifiers(companyId, "SERV-INT-01", null))
+                .thenReturn(Optional.empty());
+        when(catalogItemService.saveService(any(CatalogServiceItemCreateRequest.class), eq(companyId)))
+                .thenReturn(savedService);
+
+        InvoiceImportCatalogItemsRequest req = InvoiceImportCatalogItemsRequest.builder()
+                .invoiceId(invoiceId)
+                .categoryId(9L)
+                .build();
+
+        InvoiceCatalogItemsImportResponse response = importService.importCatalogItemsFromInvoice(req, userPrincipal);
+
+        assertEquals(1, response.getTotalItemsInXml());
+        assertEquals(1, response.getCreatedCount());
+        assertEquals(0, response.getSkippedCount());
+        assertEquals(CatalogItemType.SERVICE, response.getCreatedItems().get(0).type());
+
+        ArgumentCaptor<CatalogServiceItemCreateRequest> captor = ArgumentCaptor.forClass(CatalogServiceItemCreateRequest.class);
+        verify(catalogItemService, times(1)).saveService(captor.capture(), eq(companyId));
+        verify(catalogItemService, never()).savePhysical(any(), anyLong());
+
+        CatalogServiceItemCreateRequest captured = captor.getValue();
+        assertEquals("SERV-INT-01", captured.internalCode());
+        assertEquals("Suporte técnico mensal", captured.description());
+        assertEquals(new BigDecimal("2000.00"), captured.unitPrice());
+        assertEquals("UN", captured.unitOfMeasure());
+        assertEquals("01.07", captured.lc116ServiceCode());
+        assertEquals("0107001", captured.cityTaxCode());
+        assertEquals(new BigDecimal("5.00"), captured.issRate());
+        assertTrue(captured.issWithheld());
+        assertEquals(9L, captured.categoryId());
+    }
+
+    @Test
+    @DisplayName("Não deve recuperar nem cadastrar serviço de NFS-e quando cIntContrib estiver ausente")
+    void importCatalogItemsFromNfseSkipsWhenCIntContribMissing() {
+        InvoiceItemData serviceWithoutCIntContrib = InvoiceItemData.builder()
+                .itemNumber(1)
+                .serviceItem(true)
+                .productCode(null)
+                .internalContributorCode(null)
+                .lc116ServiceCode("01.07")
+                .cityTaxCode("0107001")
+                .description("Suporte técnico mensal")
+                .unitOfMeasure("UN")
+                .quantity(BigDecimal.ONE)
+                .unitPrice(new BigDecimal("2000.00"))
+                .totalPrice(new BigDecimal("2000.00"))
+                .issRate(new BigDecimal("5.00"))
+                .issWithheld(false)
+                .build();
+
+        ParsedInvoiceXml parsedNfse = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder().documentType(DocumentType.NFSE).build())
+                .items(List.of(serviceWithoutCIntContrib))
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedNfse));
+
+        InvoiceImportCatalogItemsRequest req = InvoiceImportCatalogItemsRequest.builder()
+                .invoiceId(invoiceId)
+                .categoryId(9L)
+                .build();
+
+        InvoiceCatalogItemsImportResponse response = importService.importCatalogItemsFromInvoice(req, userPrincipal);
+
+        assertEquals(1, response.getTotalItemsInXml());
+        assertEquals(0, response.getCreatedCount());
+        assertEquals(0, response.getExistingCount());
+        assertEquals(1, response.getSkippedCount());
+        assertNull(response.getSkippedItems().get(0).getProductCode());
+
+        verify(catalogItemService, never()).findByXmlIdentifiers(anyLong(), any(), any());
+        verify(catalogItemService, never()).saveService(any(), anyLong());
+        verify(catalogItemService, never()).savePhysical(any(), anyLong());
+    }
+
+    @Test
     @DisplayName("Deve criar transportadora a partir do XML quando identificável e ainda não existente")
     void createCarrierFromInvoiceSuccess() {
         InvoiceCarrierData carrier = InvoiceCarrierData.builder()
@@ -289,7 +401,7 @@ class InvoiceXmlImportServiceTest {
     }
 
     @Test
-    @DisplayName("Deve criar pedido quando parceiro e todos os itens já existirem, sem criar parceiro ou itens")
+    @DisplayName("Deve criar pedido quando parceiro, transportadora e todos os itens já existirem, sem duplicar cadastros")
     void createOrderFromInvoiceSuccess() {
         InvoicePartnerData emitter = InvoicePartnerData.builder()
                 .document("44444444000144")
@@ -386,6 +498,312 @@ class InvoiceXmlImportServiceTest {
     }
 
     @Test
+    @DisplayName("Deve cadastrar transportadora e item físico ausentes automaticamente ao criar pedido a partir do XML")
+    void createOrderFromInvoiceAutoCreatesMissingCarrierAndPhysicalItem() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("44444444000144")
+                .name("Fornecedor Exemplo SA")
+                .build();
+        InvoicePartnerData recipient = InvoicePartnerData.builder()
+                .document("11111111000111")
+                .name("Minha Empresa Ltda")
+                .build();
+
+        InvoiceItemData newItem = InvoiceItemData.builder()
+                .itemNumber(1)
+                .productCode("PROD-NEW")
+                .gtinEan("7891000100999")
+                .description("Monitor 27")
+                .ncm("85285220")
+                .cfop("5102")
+                .unitOfMeasure("UN")
+                .quantity(new BigDecimal("2"))
+                .unitPrice(new BigDecimal("900.00"))
+                .totalPrice(new BigDecimal("1800.00"))
+                .build();
+
+        InvoiceCarrierData newCarrier = InvoiceCarrierData.builder()
+                .personType(PersonType.PJ)
+                .document("33333333000133")
+                .name("Transportadora Nova Ltda")
+                .build();
+
+        ParsedInvoiceXml parsedXml = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder().invoiceNumber(4321).build())
+                .emitter(emitter)
+                .recipient(recipient)
+                .items(List.of(newItem))
+                .totals(InvoiceTotalsData.builder().freightAmount(new BigDecimal("50.00")).build())
+                .freight(InvoiceFreightData.builder()
+                        .freightModeCode(0)
+                        .freightMode(FreightMode.SENDER)
+                        .carrier(newCarrier)
+                        .build())
+                .build();
+
+        PartnerResponse partner = buildPartnerResponse(50L, false, true, false, "44444444000144", "Fornecedor Exemplo SA");
+        PartnerResponse savedCarrier = buildPartnerResponse(60L, false, false, true, "33333333000133", "Transportadora Nova Ltda");
+        CatalogItemResponse savedItem = buildCatalogItemResponse(701L, "PROD-NEW", "Monitor 27", "900.00");
+        OrderResponse openedOrder = OrderResponse.builder()
+                .id(901L)
+                .companyId(companyId)
+                .partnerId(50L)
+                .status(OrderStatus.OPEN)
+                .totalAmount(new BigDecimal("1850.00"))
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedXml));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedXml, "11111111000111"))
+                .thenReturn(emitter);
+        when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId))
+                .thenReturn(Optional.of(partner));
+        when(partnerService.findByDocumentAndCompanyId("33333333000133", companyId))
+                .thenReturn(Optional.empty());
+        when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId)))
+                .thenReturn(savedCarrier);
+        when(catalogItemService.findByXmlIdentifiers(companyId, "PROD-NEW", "7891000100999"))
+                .thenReturn(Optional.empty(), Optional.of(savedItem));
+        when(catalogItemService.savePhysical(any(CatalogPhysicalItemCreateRequest.class), eq(companyId)))
+                .thenReturn(savedItem);
+        when(orderService.openOrder(any(OrderCreateRequest.class), eq(companyId)))
+                .thenReturn(openedOrder);
+
+        OrderResponse result = importService.createOrderFromInvoice(
+                InvoiceCreateOrderRequest.builder().invoiceId(invoiceId).build(),
+                userPrincipal
+        );
+
+        assertNotNull(result);
+        assertEquals(901L, result.getId());
+
+        verify(partnerService, times(1)).save(any(PartnerCreateRequest.class), eq(companyId));
+        verify(catalogItemService, times(1)).savePhysical(any(CatalogPhysicalItemCreateRequest.class), eq(companyId));
+
+        ArgumentCaptor<OrderCreateRequest> orderCaptor = ArgumentCaptor.forClass(OrderCreateRequest.class);
+        verify(orderService, times(1)).openOrder(orderCaptor.capture(), eq(companyId));
+        OrderCreateRequest createdReq = orderCaptor.getValue();
+        assertEquals(60L, createdReq.getShipping().getCarrierId());
+        assertEquals(701L, createdReq.getItems().get(0).getCatalogItemId());
+    }
+
+    @Test
+    @DisplayName("Deve criar pedido a partir de XML NFS-e recuperando serviço apenas por cIntContrib e sem frete")
+    void createOrderFromNfseInvoiceSuccess() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("11111111000111")
+                .name("Minha Empresa Ltda")
+                .build();
+        InvoicePartnerData recipient = InvoicePartnerData.builder()
+                .document("66666666000166")
+                .name("Cliente Tomador SA")
+                .build();
+
+        InvoiceItemData serviceItem = InvoiceItemData.builder()
+                .itemNumber(1)
+                .serviceItem(true)
+                .productCode("SERV-INT-01")
+                .internalContributorCode("SERV-INT-01")
+                .lc116ServiceCode("01.07")
+                .cityTaxCode("0107001")
+                .description("Consultoria técnica mensal")
+                .quantity(BigDecimal.ONE)
+                .unitPrice(new BigDecimal("2000.00"))
+                .discountAmount(new BigDecimal("100.00"))
+                .build();
+
+        ParsedInvoiceXml parsedNfse = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder()
+                        .documentType(DocumentType.NFSE)
+                        .invoiceNumber(550)
+                        .build())
+                .emitter(emitter)
+                .recipient(recipient)
+                .items(List.of(serviceItem))
+                .totals(InvoiceTotalsData.builder().totalAmount(new BigDecimal("1900.00")).build())
+                .freight(InvoiceFreightData.builder().build())
+                .build();
+
+        PartnerResponse customer = buildPartnerResponse(70L, true, false, false, "66666666000166", "Cliente Tomador SA");
+        CatalogItemResponse serviceCatalogItem = buildServiceCatalogItemResponse(2001L, "SERV-INT-01", "Consultoria técnica mensal", "2000.00");
+        OrderResponse openedOrder = OrderResponse.builder()
+                .id(950L)
+                .companyId(companyId)
+                .partnerId(70L)
+                .status(OrderStatus.OPEN)
+                .totalAmount(new BigDecimal("1900.00"))
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedNfse));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedNfse, "11111111000111"))
+                .thenReturn(recipient);
+        when(partnerService.findByDocumentAndCompanyId("66666666000166", companyId))
+                .thenReturn(Optional.of(customer));
+        when(catalogItemService.findByXmlIdentifiers(companyId, "SERV-INT-01", null))
+                .thenReturn(Optional.of(serviceCatalogItem));
+        when(orderService.openOrder(any(OrderCreateRequest.class), eq(companyId)))
+                .thenReturn(openedOrder);
+
+        OrderResponse result = importService.createOrderFromInvoice(
+                InvoiceCreateOrderRequest.builder().invoiceId(invoiceId).build(),
+                userPrincipal
+        );
+
+        assertNotNull(result);
+        assertEquals(950L, result.getId());
+
+        ArgumentCaptor<OrderCreateRequest> orderCaptor = ArgumentCaptor.forClass(OrderCreateRequest.class);
+        verify(orderService, times(1)).openOrder(orderCaptor.capture(), eq(companyId));
+        OrderCreateRequest createdReq = orderCaptor.getValue();
+        assertEquals(70L, createdReq.getPartnerId());
+        assertEquals(1, createdReq.getItems().size());
+        assertEquals(2001L, createdReq.getItems().get(0).getCatalogItemId());
+        assertEquals(BigDecimal.ONE, createdReq.getItems().get(0).getQuantity());
+        assertEquals(new BigDecimal("2000.00"), createdReq.getItems().get(0).getUnitPrice());
+        assertEquals(new BigDecimal("100.00"), createdReq.getItems().get(0).getDiscountAmount());
+        assertNull(createdReq.getShipping());
+    }
+
+    @Test
+    @DisplayName("Deve cadastrar serviço de NFS-e automaticamente e criar pedido sem transportadora quando serviço não existir no catálogo")
+    void createOrderFromNfseAutoCreatesMissingServiceItem() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("11111111000111")
+                .name("Minha Empresa Ltda")
+                .build();
+        InvoicePartnerData recipient = InvoicePartnerData.builder()
+                .document("66666666000166")
+                .name("Cliente Tomador SA")
+                .build();
+
+        InvoiceItemData newServiceItem = InvoiceItemData.builder()
+                .itemNumber(1)
+                .serviceItem(true)
+                .productCode("SERV-NEW-01")
+                .internalContributorCode("SERV-NEW-01")
+                .lc116ServiceCode("01.07")
+                .cityTaxCode("0107001")
+                .description("Implantação de sistema")
+                .quantity(BigDecimal.ONE)
+                .unitPrice(new BigDecimal("3500.00"))
+                .issRate(new BigDecimal("5.00"))
+                .issWithheld(true)
+                .build();
+
+        ParsedInvoiceXml parsedNfse = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder()
+                        .documentType(DocumentType.NFSE)
+                        .invoiceNumber(551)
+                        .build())
+                .emitter(emitter)
+                .recipient(recipient)
+                .items(List.of(newServiceItem))
+                .totals(InvoiceTotalsData.builder().totalAmount(new BigDecimal("3500.00")).build())
+                .freight(InvoiceFreightData.builder().build())
+                .build();
+
+        PartnerResponse customer = buildPartnerResponse(70L, true, false, false, "66666666000166", "Cliente Tomador SA");
+        CatalogItemResponse savedServiceItem = buildServiceCatalogItemResponse(2002L, "SERV-NEW-01", "Implantação de sistema", "3500.00");
+        OrderResponse openedOrder = OrderResponse.builder()
+                .id(951L)
+                .companyId(companyId)
+                .partnerId(70L)
+                .status(OrderStatus.OPEN)
+                .totalAmount(new BigDecimal("3500.00"))
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedNfse));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedNfse, "11111111000111"))
+                .thenReturn(recipient);
+        when(partnerService.findByDocumentAndCompanyId("66666666000166", companyId))
+                .thenReturn(Optional.of(customer));
+        when(catalogItemService.findByXmlIdentifiers(companyId, "SERV-NEW-01", null))
+                .thenReturn(Optional.empty(), Optional.of(savedServiceItem));
+        when(catalogItemService.saveService(any(CatalogServiceItemCreateRequest.class), eq(companyId)))
+                .thenReturn(savedServiceItem);
+        when(orderService.openOrder(any(OrderCreateRequest.class), eq(companyId)))
+                .thenReturn(openedOrder);
+
+        OrderResponse result = importService.createOrderFromInvoice(
+                InvoiceCreateOrderRequest.builder().invoiceId(invoiceId).build(),
+                userPrincipal
+        );
+
+        assertNotNull(result);
+        assertEquals(951L, result.getId());
+
+        verify(partnerService, never()).save(any(), anyLong());
+        verify(catalogItemService, times(1)).saveService(any(CatalogServiceItemCreateRequest.class), eq(companyId));
+
+        ArgumentCaptor<OrderCreateRequest> orderCaptor = ArgumentCaptor.forClass(OrderCreateRequest.class);
+        verify(orderService, times(1)).openOrder(orderCaptor.capture(), eq(companyId));
+        assertEquals(2002L, orderCaptor.getValue().getItems().get(0).getCatalogItemId());
+        assertNull(orderCaptor.getValue().getShipping());
+    }
+
+    @Test
+    @DisplayName("Deve lançar erro ao criar pedido de NFS-e quando cIntContrib não estiver preenchido no XML")
+    void createOrderFromNfseThrowsWhenCIntContribMissing() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("11111111000111")
+                .name("Minha Empresa Ltda")
+                .build();
+        InvoicePartnerData recipient = InvoicePartnerData.builder()
+                .document("66666666000166")
+                .name("Cliente Tomador SA")
+                .build();
+
+        InvoiceItemData serviceWithoutCIntContrib = InvoiceItemData.builder()
+                .itemNumber(1)
+                .serviceItem(true)
+                .productCode(null)
+                .internalContributorCode(null)
+                .lc116ServiceCode("01.07")
+                .cityTaxCode("0107001")
+                .description("Consultoria técnica mensal")
+                .quantity(BigDecimal.ONE)
+                .unitPrice(new BigDecimal("2000.00"))
+                .build();
+
+        ParsedInvoiceXml parsedNfse = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder()
+                        .documentType(DocumentType.NFSE)
+                        .invoiceNumber(550)
+                        .build())
+                .emitter(emitter)
+                .recipient(recipient)
+                .items(List.of(serviceWithoutCIntContrib))
+                .build();
+
+        PartnerResponse customer = buildPartnerResponse(70L, true, false, false, "66666666000166", "Cliente Tomador SA");
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedNfse));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedNfse, "11111111000111"))
+                .thenReturn(recipient);
+        when(partnerService.findByDocumentAndCompanyId("66666666000166", companyId))
+                .thenReturn(Optional.of(customer));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                importService.createOrderFromInvoice(
+                        InvoiceCreateOrderRequest.builder().invoiceId(invoiceId).build(),
+                        userPrincipal
+                )
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        assertTrue(ex.getReason().contains("cIntContrib"));
+        verify(catalogItemService, never()).findByXmlIdentifiers(anyLong(), any(), any());
+        verify(orderService, never()).openOrder(any(), anyLong());
+    }
+
+    @Test
     @DisplayName("Não deve criar pedido nem parceiro quando o parceiro do XML não existir no sistema")
     void createOrderAbortWhenPartnerMissing() {
         InvoicePartnerData emitter = InvoicePartnerData.builder()
@@ -423,7 +841,7 @@ class InvoiceXmlImportServiceTest {
     }
 
     @Test
-    @DisplayName("Não deve criar pedido nem itens quando algum item do XML não existir no catálogo")
+    @DisplayName("Não deve criar pedido nem itens quando algum item do XML não existir no catálogo e não puder ser cadastrado")
     void createOrderAbortWhenCatalogItemMissing() {
         InvoicePartnerData emitter = InvoicePartnerData.builder()
                 .document("44444444000144")
@@ -485,6 +903,24 @@ class InvoiceXmlImportServiceTest {
                 "UN",
                 new CatalogPhysicalItemResponse(id, "84716052", "5102", "102", "SEM GTIN", null, 0, BigDecimal.ZERO, null, null, null),
                 null,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+    }
+
+    private CatalogItemResponse buildServiceCatalogItemResponse(Long id, String internalCode, String description, String price) {
+        return new CatalogItemResponse(
+                id,
+                companyId,
+                null,
+                CatalogItemType.SERVICE,
+                internalCode,
+                "ACTIVE",
+                description,
+                new BigDecimal(price),
+                "UN",
+                null,
+                new CatalogServiceItemResponse(id, "01.07", "0107001", new BigDecimal("5.00"), true),
                 LocalDateTime.now(),
                 LocalDateTime.now()
         );

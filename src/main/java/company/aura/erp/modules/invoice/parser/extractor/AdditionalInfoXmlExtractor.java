@@ -6,6 +6,7 @@ import company.aura.erp.modules.invoice.parser.InvoiceXmlContext;
 import company.aura.erp.modules.invoice.parser.InvoiceXmlSectionExtractor;
 import company.aura.erp.modules.invoice.parser.XmlElementReader;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Element;
 
@@ -17,7 +18,11 @@ public class AdditionalInfoXmlExtractor implements InvoiceXmlSectionExtractor<In
 
     @Override
     public InvoiceAdditionalInfoData extract(InvoiceXmlContext context) {
-        log.info("extract() - START - Extracting additional information (<infAdic>)");
+        log.info("extract() - START - Extracting additional information");
+        if (context.isNfse()) {
+            return extractNfseAdditionalInfo(context);
+        }
+
         XmlElementReader reader = context.getReader();
         Element infAdic = reader.findChild(context.getInfNFeElement(), "infAdic").orElse(null);
 
@@ -38,6 +43,35 @@ public class AdditionalInfoXmlExtractor implements InvoiceXmlSectionExtractor<In
 
         log.info("extract() - END - hasTaxpayerInfo={}, taxpayerObsCount={}, fiscoObsCount={}",
                 additionalInfo.getTaxpayerInfo() != null, taxpayerObservations.size(), fiscoObservations.size());
+        return additionalInfo;
+    }
+
+    private InvoiceAdditionalInfoData extractNfseAdditionalInfo(InvoiceXmlContext context) {
+        XmlElementReader reader = context.getReader();
+        Element infNfse = context.getInfNfseElement();
+        Element declaracao = context.getDeclaracaoElement();
+
+        String taxpayerInfo;
+        if (context.isNacionalNfse()) {
+            taxpayerInfo = reader.getText(infNfse, "xOutInf");
+            if (StringUtils.isBlank(taxpayerInfo) && declaracao != null) {
+                taxpayerInfo = reader.findChild(declaracao, "serv")
+                        .flatMap(serv -> reader.findChild(serv, "infoCompl"))
+                        .map(infoCompl -> reader.getText(infoCompl, "xInfComp"))
+                        .orElse(null);
+            }
+        } else {
+            taxpayerInfo = reader.getText(infNfse, "OutrasInformacoes");
+            if (StringUtils.isBlank(taxpayerInfo) && declaracao != null) {
+                taxpayerInfo = reader.getText(declaracao, "OutrasInformacoes");
+            }
+        }
+
+        InvoiceAdditionalInfoData additionalInfo = InvoiceAdditionalInfoData.builder()
+                .taxpayerInfo(taxpayerInfo)
+                .build();
+
+        log.info("extractNfseAdditionalInfo() - END - hasTaxpayerInfo={}", taxpayerInfo != null);
         return additionalInfo;
     }
 

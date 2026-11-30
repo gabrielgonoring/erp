@@ -22,6 +22,13 @@ public class IdentificationXmlExtractor implements InvoiceXmlSectionExtractor<In
     @Override
     public InvoiceIdentificationData extract(InvoiceXmlContext context) {
         log.info("extract() - START - Extracting invoice identification");
+        if (context.isNfse()) {
+            return extractNfse(context);
+        }
+        return extractNfe(context);
+    }
+
+    private InvoiceIdentificationData extractNfe(InvoiceXmlContext context) {
         XmlElementReader reader = context.getReader();
         Element infNFe = context.getInfNFeElement();
         Element ide = reader.findChild(infNFe, "ide").orElse(null);
@@ -66,6 +73,145 @@ public class IdentificationXmlExtractor implements InvoiceXmlSectionExtractor<In
         log.info("extract() - END - accessKey={}, documentType={}, invoiceNumber={}, series={}",
                 data.getAccessKey(), data.getDocumentType(), data.getInvoiceNumber(), data.getSeries());
         return data;
+    }
+
+    private InvoiceIdentificationData extractNfse(InvoiceXmlContext context) {
+        XmlElementReader reader = context.getReader();
+        Element infNfse = context.getInfNfseElement();
+        Element declaracao = context.getDeclaracaoElement();
+        String accessKey = resolveNfseAccessKey(context, reader, infNfse, declaracao);
+
+        if (context.isNacionalNfse()) {
+            Integer tpAmb = reader.getInteger(infNfse, "ambGer");
+            if (tpAmb == null && declaracao != null) {
+                tpAmb = reader.getInteger(declaracao, "tpAmb");
+            }
+            EnvironmentType environment = tpAmb != null ? resolveEnvironment(tpAmb) : EnvironmentType.PRD;
+
+            LocalDateTime issuedAt = reader.getLocalDateTime(infNfse, "dhProc");
+            if (issuedAt == null && declaracao != null) {
+                issuedAt = reader.getLocalDateTime(declaracao, "dhEmi");
+                if (issuedAt == null) {
+                    issuedAt = reader.getLocalDateTime(declaracao, "dCompet");
+                }
+            }
+
+            InvoiceIdentificationData data = InvoiceIdentificationData.builder()
+                    .accessKey(accessKey)
+                    .modelCode("NFSE")
+                    .documentType(DocumentType.NFSE)
+                    .environment(environment)
+                    .invoiceNumber(reader.getInteger(infNfse, "nNFSe"))
+                    .series(declaracao != null ? reader.getInteger(declaracao, "serie") : null)
+                    .operationType(1)
+                    .operationNature(reader.getFirstText(infNfse, "xTribNac", "xTribMun"))
+                    .emissionType(reader.getInteger(infNfse, "tpEmis"))
+                    .issuingCityIbgeCode(reader.digitsOnly(reader.getText(infNfse, "cLocIncid")))
+                    .issuedAt(issuedAt)
+                    .build();
+
+            log.info("extract() - END - accessKey={}, documentType={}, invoiceNumber={}, series={}",
+                    data.getAccessKey(), data.getDocumentType(), data.getInvoiceNumber(), data.getSeries());
+            return data;
+        }
+
+        Element identRps = findIdentificacaoRps(reader, infNfse, declaracao);
+        Integer invoiceNumber = reader.getInteger(infNfse, "Numero");
+        if (invoiceNumber == null && identRps != null) {
+            invoiceNumber = reader.getInteger(identRps, "Numero");
+        }
+        Integer series = identRps != null ? reader.getInteger(identRps, "Serie") : null;
+
+        LocalDateTime issuedAt = reader.getLocalDateTime(infNfse, "DataEmissao");
+        if (issuedAt == null) {
+            issuedAt = reader.getLocalDateTime(infNfse, "Competencia");
+        }
+        if (issuedAt == null && declaracao != null) {
+            issuedAt = reader.getLocalDateTime(declaracao, "Competencia");
+        }
+
+        String cityIbge = reader.findChild(infNfse, "OrgaoGerador")
+                .map(orgao -> reader.digitsOnly(reader.getText(orgao, "CodigoMunicipio")))
+                .orElse(null);
+
+        String operationNature = reader.getText(infNfse, "NaturezaOperacao");
+        if (operationNature == null && declaracao != null) {
+            operationNature = reader.getText(declaracao, "NaturezaOperacao");
+        }
+
+        InvoiceIdentificationData data = InvoiceIdentificationData.builder()
+                .accessKey(accessKey)
+                .modelCode("NFSE")
+                .documentType(DocumentType.NFSE)
+                .environment(EnvironmentType.PRD)
+                .invoiceNumber(invoiceNumber)
+                .series(series)
+                .operationType(1)
+                .operationNature(operationNature)
+                .issuingCityIbgeCode(cityIbge)
+                .issuedAt(issuedAt)
+                .build();
+
+        log.info("extract() - END - accessKey={}, documentType={}, invoiceNumber={}, series={}",
+                data.getAccessKey(), data.getDocumentType(), data.getInvoiceNumber(), data.getSeries());
+        return data;
+    }
+
+    private String resolveNfseAccessKey(
+            InvoiceXmlContext context,
+            XmlElementReader reader,
+            Element infNfse,
+            Element declaracao
+    ) {
+        String explicitKey = reader.getFirstText(infNfse, "chNFSe", "chAcesso", "ChaveAcesso", "ChaveNFe");
+        if (StringUtils.isBlank(explicitKey) && declaracao != null) {
+            explicitKey = reader.getFirstText(declaracao, "chNFSe", "chAcesso", "ChaveAcesso", "ChaveNFe");
+        }
+        if (StringUtils.isNotBlank(explicitKey)) {
+            return normalizeNfseAccessKey(reader, explicitKey);
+        }
+
+        if (context.isNacionalNfse()) {
+            String rawId = reader.getAttribute(infNfse, "Id");
+            if (StringUtils.isNotBlank(rawId)) {
+                String digits = reader.digitsOnly(rawId);
+                return StringUtils.isNotBlank(digits) ? digits : rawId.trim();
+            }
+            return null;
+        }
+
+        return reader.getText(infNfse, "CodigoVerificacao");
+    }
+
+    private String normalizeNfseAccessKey(XmlElementReader reader, String rawKey) {
+        String trimmed = rawKey.trim();
+        if (trimmed.regionMatches(true, 0, "NFS", 0, 3)) {
+            String digits = reader.digitsOnly(trimmed);
+            if (StringUtils.isNotBlank(digits)) {
+                return digits;
+            }
+        }
+        return trimmed;
+    }
+
+    private Element findIdentificacaoRps(XmlElementReader reader, Element infNfse, Element declaracao) {
+        if (declaracao != null) {
+            Element rps = reader.findChild(declaracao, "Rps").orElse(null);
+            if (rps != null) {
+                Element ident = reader.findChild(rps, "IdentificacaoRps").orElse(null);
+                if (ident != null) {
+                    return ident;
+                }
+            }
+            Element directIdent = reader.findChild(declaracao, "IdentificacaoRps").orElse(null);
+            if (directIdent != null) {
+                return directIdent;
+            }
+        }
+        if (infNfse != null) {
+            return reader.findChild(infNfse, "IdentificacaoRps").orElse(null);
+        }
+        return null;
     }
 
     private String resolveAccessKey(InvoiceXmlContext context, XmlElementReader reader, Element infNFe) {

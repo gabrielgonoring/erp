@@ -1054,14 +1054,14 @@ class OrderServiceTest {
                 .notes("Obs")
                 .build();
 
-        when(orderInvoiceService.linkInvoice(200L, linkRequest, user, sampleOrder)).thenReturn(expectedResponse);
+        when(orderInvoiceService.linkInvoice(200L, linkRequest, user, sampleOrder.getId())).thenReturn(expectedResponse);
 
         OrderInvoiceResponse response = orderService.linkInvoice(100L, 200L, linkRequest, user);
 
         assertNotNull(response);
         assertEquals(200L, response.getInvoiceId());
         assertEquals(InvoicePurpose.PRODUCT, response.getInvoicePurpose());
-        verify(orderInvoiceService).linkInvoice(200L, linkRequest, user, sampleOrder);
+        verify(orderInvoiceService).linkInvoice(200L, linkRequest, user, sampleOrder.getId());
     }
 
     @Test

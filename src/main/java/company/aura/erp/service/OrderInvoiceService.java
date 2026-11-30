@@ -31,16 +31,16 @@ public class OrderInvoiceService {
     private final InvoiceService invoiceService;
     private final OrderInvoiceNotificationService notificationService;
 
-    public OrderInvoiceResponse linkInvoice(Long invoiceId, LinkOrderInvoice request, UserPrincipal currentUser, OrderEntity order) {
-        log.info("linkInvoice() - START - orderId={}, invoiceId={}, companyId={}", order.getId(), invoiceId, currentUser.getCompanyId());
+    public OrderInvoiceResponse linkInvoice(Long invoiceId, LinkOrderInvoice request, UserPrincipal currentUser, Long orderId) {
+        log.info("linkInvoice() - START - orderId={}, invoiceId={}, companyId={}", orderId, invoiceId, currentUser.getCompanyId());
 
-        if (orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(order.getId(), invoiceId, request.getPurpose())) {
+        if (orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, invoiceId, request.getPurpose())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta nota fiscal já está vinculada a este pedido com a mesma finalidade.");
         }
 
         OrderInvoiceEntity orderInvoice = OrderInvoiceEntity.builder()
                 .companyId(currentUser.getCompanyId())
-                .orderId(order.getId())
+                .orderId(orderId)
                 .invoiceId(invoiceId)
                 .invoicePurpose(request.getPurpose())
                 .notes(request.getNotes())
@@ -48,10 +48,10 @@ public class OrderInvoiceService {
 
         OrderInvoiceEntity saved = orderInvoiceRepository.save(orderInvoice);
 
-        notificationService.sendInvoiceToCustomer(currentUser.getCompanyId(), order.getId(), invoiceId);
+        notificationService.sendInvoiceToCustomer(currentUser.getCompanyId(), orderId, invoiceId);
 
         OrderInvoiceResponse response = OrderInvoiceMapper.fromEntity(saved);
-        log.info("linkInvoice() - END - orderId={}, invoiceId={}, orderInvoiceId={}", order.getId(), invoiceId, response.getId());
+        log.info("linkInvoice() - END - orderId={}, invoiceId={}, orderInvoiceId={}", orderId, invoiceId, response.getId());
         return response;
     }
 
