@@ -189,7 +189,6 @@ public class InvoiceXmlImportService {
         log.info("linkInvoiceInNewOrder() - [START] - invoiceId: {}, orderId: {}", request.getInvoiceId(), createdOrder.getId());
 
         LinkOrderInvoice linkOrderInvoice = LinkOrderInvoice.builder()
-                .purpose(InvoicePurpose.PRODUCT)
                 .notes(request.getNotes())
                 .build();
 

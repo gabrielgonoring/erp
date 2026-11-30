@@ -401,9 +401,7 @@ class OrderControllerTest {
         DocumentType documentType = DocumentType.NFE;
         MockMultipartFile xmlFile = new MockMultipartFile("xmlFile", "nfe.xml", "application/xml", "<xml/>".getBytes());
         MockMultipartFile pdfFile = new MockMultipartFile("pdfFile", "danfe.pdf", "application/pdf", "%PDF".getBytes());
-        OrderExternalInvoiceRequest formRequest = OrderExternalInvoiceRequest.builder()
-                .documentType(documentType)
-                .operationType(1)
+        LinkOrderInvoice formRequest = LinkOrderInvoice.builder()
                 .build();
 
         InvoiceEntity invoiceEntity = InvoiceEntity.builder()

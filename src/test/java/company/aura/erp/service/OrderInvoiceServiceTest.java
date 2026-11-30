@@ -2,7 +2,6 @@ package company.aura.erp.service;
 
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.order.LinkOrderInvoice;
-import company.aura.erp.dto.order.OrderExternalInvoiceRequest;
 import company.aura.erp.dto.order.OrderInvoiceResponse;
 import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderInvoiceEntity;
@@ -73,9 +72,9 @@ class OrderInvoiceServiceTest {
     @Test
     @DisplayName("linkInvoice - Deve vincular nota fiscal existente ao pedido com sucesso e enviar notificação")
     void shouldLinkInvoiceSuccess() {
-        LinkOrderInvoice request = new LinkOrderInvoice(InvoicePurpose.PRODUCT, "Nota de produtos");
+        LinkOrderInvoice request = new LinkOrderInvoice("Nota de produtos");
 
-        when(orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, 200L, InvoicePurpose.PRODUCT))
+        when(orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, 200L, InvoicePurpose.UNSPECIFIED))
                 .thenReturn(false);
 
         when(orderInvoiceRepository.save(any(OrderInvoiceEntity.class))).thenAnswer(inv -> {
@@ -91,7 +90,7 @@ class OrderInvoiceServiceTest {
         assertEquals(companyId, response.getCompanyId());
         assertEquals(orderId, response.getOrderId());
         assertEquals(200L, response.getInvoiceId());
-        assertEquals(InvoicePurpose.PRODUCT, response.getInvoicePurpose());
+        assertEquals(InvoicePurpose.UNSPECIFIED, response.getInvoicePurpose());
         assertEquals("Nota de produtos", response.getNotes());
         verify(orderInvoiceRepository).save(any(OrderInvoiceEntity.class));
         verify(notificationService).sendInvoiceToCustomer(companyId, orderId, 200L);
@@ -100,9 +99,9 @@ class OrderInvoiceServiceTest {
     @Test
     @DisplayName("linkInvoice - Deve lançar CONFLICT se nota já estiver vinculada com a mesma finalidade")
     void shouldThrowConflictWhenLinkInvoiceAlreadyExists() {
-        LinkOrderInvoice request = new LinkOrderInvoice(InvoicePurpose.PRODUCT, "Nota duplicada");
+        LinkOrderInvoice request = new LinkOrderInvoice("Nota duplicada");
 
-        when(orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, 200L, InvoicePurpose.PRODUCT))
+        when(orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, 200L, InvoicePurpose.UNSPECIFIED))
                 .thenReturn(true);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -119,10 +118,7 @@ class OrderInvoiceServiceTest {
     void shouldLinkExternalInvoiceNfeSuccess() {
         MockMultipartFile xmlFile = new MockMultipartFile("xmlFile", "nfe.xml", "application/xml", "<xml/>".getBytes());
         MockMultipartFile pdfFile = new MockMultipartFile("pdfFile", "danfe.pdf", "application/pdf", "%PDF".getBytes());
-        OrderExternalInvoiceRequest request = OrderExternalInvoiceRequest.builder()
-                .documentType(DocumentType.NFE)
-                .operationType(1)
-                .totalAmount(BigDecimal.valueOf(250.00))
+        LinkOrderInvoice request = LinkOrderInvoice.builder()
                 .notes("Obs NFE")
                 .build();
 
@@ -136,27 +132,37 @@ class OrderInvoiceServiceTest {
 
         when(invoiceService.createExternalInvoice(eq(xmlFile), eq(pdfFile), eq(userPrincipal)))
                 .thenReturn(invoiceResponse);
+        when(orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, 555L, InvoicePurpose.UNSPECIFIED))
+                .thenReturn(false);
+        when(orderInvoiceRepository.save(any(OrderInvoiceEntity.class))).thenAnswer(inv -> {
+            OrderInvoiceEntity entity = inv.getArgument(0);
+            entity.setId(10L);
+            return entity;
+        });
 
         InvoiceResponse response = orderInvoiceService.linkExternalInvoice(orderEntity, request, xmlFile, pdfFile, userPrincipal);
 
         assertNotNull(response);
         assertEquals(555L, response.getId());
         verify(orderInvoiceRepository).save(any(OrderInvoiceEntity.class));
-        verify(notificationService).sendInvoiceToCustomer(companyId, orderId, 555L);
+        verify(notificationService, times(1)).sendInvoiceToCustomer(companyId, orderId, 555L);
     }
 
     @Test
-    @DisplayName("linkExternalInvoice - Deve lançar BAD_REQUEST quando request ou documentType forem nulos")
+    @DisplayName("linkExternalInvoice - Deve propagar BAD_REQUEST quando os arquivos externos forem inválidos ou ausentes")
     void shouldThrowBadRequestWhenDocumentTypeNull() {
-        OrderExternalInvoiceRequest request = OrderExternalInvoiceRequest.builder()
-                .documentType(null)
+        LinkOrderInvoice request = LinkOrderInvoice.builder()
                 .build();
+
+        when(invoiceService.createExternalInvoice(eq(null), eq(null), eq(userPrincipal)))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "O arquivo XML da nota fiscal é obrigatório."));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 orderInvoiceService.linkExternalInvoice(orderEntity, request, null, null, userPrincipal)
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(orderInvoiceRepository, never()).save(any());
         verifyNoInteractions(notificationService);
     }
 
@@ -168,7 +174,7 @@ class OrderInvoiceServiceTest {
                 .companyId(companyId)
                 .orderId(orderId)
                 .invoiceId(200L)
-                .invoicePurpose(InvoicePurpose.PRODUCT)
+                .invoicePurpose(InvoicePurpose.UNSPECIFIED)
                 .build();
 
         when(orderInvoiceRepository.findByCompanyIdAndOrderId(companyId, orderId))
@@ -179,7 +185,7 @@ class OrderInvoiceServiceTest {
         assertNotNull(result);
         assertEquals(1, result.size());
         assertEquals(200L, result.get(0).getInvoiceId());
-        assertEquals(InvoicePurpose.PRODUCT, result.get(0).getInvoicePurpose());
+        assertEquals(InvoicePurpose.UNSPECIFIED, result.get(0).getInvoicePurpose());
     }
 
     @Test
@@ -190,7 +196,7 @@ class OrderInvoiceServiceTest {
                 .companyId(companyId)
                 .orderId(orderId)
                 .invoiceId(200L)
-                .invoicePurpose(InvoicePurpose.PRODUCT)
+                .invoicePurpose(InvoicePurpose.UNSPECIFIED)
                 .build();
 
         when(orderInvoiceRepository.findByCompanyIdAndOrderIdAndInvoiceId(companyId, orderId, 200L))

@@ -912,11 +912,7 @@ class OrderServiceTest {
 
         MockMultipartFile xmlFile = new MockMultipartFile("xmlFile", "nfe.xml", "application/xml", "<xml/>".getBytes());
         MockMultipartFile pdfFile = new MockMultipartFile("pdfFile", "danfe.pdf", "application/pdf", "%PDF".getBytes());
-        OrderExternalInvoiceRequest request = OrderExternalInvoiceRequest.builder()
-                .documentType(DocumentType.NFE)
-                .operationType(1)
-                .externalReference("accessKey123")
-                .totalAmount(BigDecimal.valueOf(250.00))
+        LinkOrderInvoice request = LinkOrderInvoice.builder()
                 .build();
 
         InvoiceResponse invoiceResponse = InvoiceResponse.builder()
@@ -956,11 +952,7 @@ class OrderServiceTest {
 
         MockMultipartFile xmlFile = new MockMultipartFile("xmlFile", "nfse.xml", "application/xml", "<xml/>".getBytes());
         MockMultipartFile pdfFile = new MockMultipartFile("pdfFile", "nfse.pdf", "application/pdf", "%PDF".getBytes());
-        OrderExternalInvoiceRequest request = OrderExternalInvoiceRequest.builder()
-                .documentType(DocumentType.NFSE)
-                .operationType(1)
-                .externalReference("accessKey123")
-                .totalAmount(BigDecimal.valueOf(100.00))
+        LinkOrderInvoice request = LinkOrderInvoice.builder()
                 .build();
 
         InvoiceResponse invoiceResponse = InvoiceResponse.builder()
@@ -995,9 +987,7 @@ class OrderServiceTest {
                 .totalAmount(BigDecimal.valueOf(100.00))
                 .build();
 
-        OrderExternalInvoiceRequest request = OrderExternalInvoiceRequest.builder()
-                .documentType(DocumentType.NFE)
-                .operationType(1)
+        LinkOrderInvoice request = LinkOrderInvoice.builder()
                 .build();
 
         when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(order));
@@ -1024,9 +1014,7 @@ class OrderServiceTest {
                 .totalAmount(BigDecimal.valueOf(100.00))
                 .build();
 
-        OrderExternalInvoiceRequest request = OrderExternalInvoiceRequest.builder()
-                .documentType(DocumentType.NFE)
-                .operationType(1)
+        LinkOrderInvoice request = LinkOrderInvoice.builder()
                 .build();
 
         when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(order));
@@ -1044,7 +1032,7 @@ class OrderServiceTest {
     void shouldLinkExistingInvoiceSuccess() {
         UserPrincipal user = UserPrincipal.builder().id(1L).companyId(companyId).build();
         when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-        LinkOrderInvoice linkRequest = new LinkOrderInvoice(InvoicePurpose.PRODUCT, "Obs");
+        LinkOrderInvoice linkRequest = new LinkOrderInvoice("Obs");
         OrderInvoiceResponse expectedResponse = OrderInvoiceResponse.builder()
                 .id(1L)
                 .companyId(companyId)

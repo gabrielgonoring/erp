@@ -151,7 +151,7 @@ public class OrderController {
             @PathVariable Long orderId,
             @RequestPart(value = "xmlFile", required = false) MultipartFile xmlFile,
             @RequestPart(value = "pdfFile", required = false) MultipartFile pdfFile,
-            @ModelAttribute OrderExternalInvoiceRequest formRequest,
+            @ModelAttribute LinkOrderInvoice formRequest,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
         InvoiceResponse response = orderService.linkExternalInvoice(

@@ -503,7 +503,7 @@ public class OrderService {
     }
 
     @Transactional
-    public InvoiceResponse linkExternalInvoice(Long orderId, OrderExternalInvoiceRequest request, MultipartFile xmlFile, MultipartFile pdfFile, UserPrincipal currentUser) {
+    public InvoiceResponse linkExternalInvoice(Long orderId, LinkOrderInvoice request, MultipartFile xmlFile, MultipartFile pdfFile, UserPrincipal currentUser) {
         log.info("linkExternalInvoice() - START - orderId={}, userId={}, companyId={}", orderId, currentUser != null ? currentUser.getId() : null, currentUser != null ? currentUser.getCompanyId() : null);
 
         OrderEntity order = findOrder(orderId, currentUser.getCompanyId());

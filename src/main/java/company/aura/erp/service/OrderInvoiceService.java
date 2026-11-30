@@ -2,11 +2,9 @@ package company.aura.erp.service;
 
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.order.LinkOrderInvoice;
-import company.aura.erp.dto.order.OrderExternalInvoiceRequest;
 import company.aura.erp.dto.order.OrderInvoiceResponse;
 import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderInvoiceEntity;
-import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.InvoicePurpose;
 import company.aura.erp.mapper.OrderInvoiceMapper;
 import company.aura.erp.repository.OrderInvoiceRepository;
@@ -19,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 @Slf4j
@@ -34,7 +31,7 @@ public class OrderInvoiceService {
     public OrderInvoiceResponse linkInvoice(Long invoiceId, LinkOrderInvoice request, UserPrincipal currentUser, Long orderId) {
         log.info("linkInvoice() - START - orderId={}, invoiceId={}, companyId={}", orderId, invoiceId, currentUser.getCompanyId());
 
-        if (orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, invoiceId, request.getPurpose())) {
+        if (orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, invoiceId, InvoicePurpose.UNSPECIFIED)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta nota fiscal já está vinculada a este pedido com a mesma finalidade.");
         }
 
@@ -42,8 +39,8 @@ public class OrderInvoiceService {
                 .companyId(currentUser.getCompanyId())
                 .orderId(orderId)
                 .invoiceId(invoiceId)
-                .invoicePurpose(request.getPurpose())
-                .notes(request.getNotes())
+                .invoicePurpose(InvoicePurpose.UNSPECIFIED)
+                .notes(request != null ? request.getNotes() : null)
                 .build();
 
         OrderInvoiceEntity saved = orderInvoiceRepository.save(orderInvoice);
@@ -51,55 +48,22 @@ public class OrderInvoiceService {
         notificationService.sendInvoiceToCustomer(currentUser.getCompanyId(), orderId, invoiceId);
 
         OrderInvoiceResponse response = OrderInvoiceMapper.fromEntity(saved);
-        log.info("linkInvoice() - END - orderId={}, invoiceId={}, orderInvoiceId={}", orderId, invoiceId, response.getId());
+        log.info("linkInvoice() - END - orderId={}, invoiceId={}, orderInvoiceId={}", orderId, invoiceId, response != null ? response.getId() : null);
         return response;
     }
 
     @Transactional
-    public InvoiceResponse linkExternalInvoice(OrderEntity order, OrderExternalInvoiceRequest request, MultipartFile xmlFile, MultipartFile pdfFile, UserPrincipal currentUser) {
-        log.info("linkExternalInvoice() - START - orderId={}, companyId={}, documentType={}",
-                order.getId(), currentUser.getCompanyId(), request != null ? request.getDocumentType() : null);
-
-        validateExternalInvoiceRequest(request);
-
-        InvoicePurpose purpose = request.getInvoicePurpose() != null
-                ? request.getInvoicePurpose()
-                : (request.getDocumentType() == DocumentType.NFSE ? InvoicePurpose.SERVICE : InvoicePurpose.PRODUCT);
+    public InvoiceResponse linkExternalInvoice(OrderEntity order, LinkOrderInvoice request, MultipartFile xmlFile, MultipartFile pdfFile, UserPrincipal currentUser) {
+        log.info("linkExternalInvoice() - START - orderId={}, companyId={}", order.getId(), currentUser.getCompanyId());
 
         InvoiceResponse invoiceResponse = invoiceService.createExternalInvoice(xmlFile, pdfFile, currentUser);
 
-        OrderInvoiceEntity orderInvoice = OrderInvoiceEntity.builder()
-                .companyId(currentUser.getCompanyId())
-                .orderId(order.getId())
-                .invoiceId(invoiceResponse.getId())
-                .invoicePurpose(purpose)
-                .notes(request.getNotes())
-                .build();
-        orderInvoiceRepository.save(orderInvoice);
-
-        notificationService.sendInvoiceToCustomer(currentUser.getCompanyId(), order.getId(), invoiceResponse.getId());
+        linkInvoice(invoiceResponse.getId(), request, currentUser, order.getId());
 
         log.info("linkExternalInvoice() - END - orderId={}, invoiceId={}", order.getId(), invoiceResponse.getId());
         return invoiceResponse;
     }
 
-    private void validateExternalInvoiceRequest(OrderExternalInvoiceRequest request) {
-        if (request == null || request.getDocumentType() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O tipo de nota fiscal é obrigatório.");
-        }
-
-        if (request.getDocumentType() != DocumentType.NFE && request.getDocumentType() != DocumentType.NFSE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de nota fiscal não suportado para vinculação ao pedido. Utilize NFE ou NFSE.");
-        }
-
-        if (request.getOperationType()  == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O tipo de operação é obrigatório");
-        }
-
-        if (request.getTotalAmount() != null && request.getTotalAmount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O valor total da nota fiscal deve ser maior que zero.");
-        }
-    }
 
     public List<OrderInvoiceResponse> findInvoicesByOrderId(Long orderId, Long companyId) {
         return orderInvoiceRepository.findByCompanyIdAndOrderId(companyId, orderId)
