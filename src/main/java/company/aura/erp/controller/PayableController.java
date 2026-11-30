@@ -122,4 +122,6 @@ public class PayableController {
         PayableResponse response = payableService.findById(userPrincipal.getCompanyId(), payableId);
         return ResponseEntity.ok(response);
     }
+
+
 }

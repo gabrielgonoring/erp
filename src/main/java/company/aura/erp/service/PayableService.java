@@ -127,16 +127,8 @@ public class PayableService {
 
         PayableEntity payable = findPayable(companyId, payableId);
 
-        if (payable.getStatus() == PayableStatus.PAID || payable.getStatus() == PayableStatus.PARTIALLY_PAID) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não é possível cancelar uma conta a pagar que já possui pagamentos.");
-        }
-
         List<PayableTransactionEntity> existingTransactions = payableTransactionRepository.findByPayableId(payableId);
-        if (!existingTransactions.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não é possível cancelar uma conta a pagar que possui transações.");
-        }
+        payableTransactionRepository.deleteAll(existingTransactions);
 
         payable.setStatus(PayableStatus.CANCELED);
         payable.setPendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
