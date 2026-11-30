@@ -2,10 +2,8 @@ package company.aura.erp.controller;
 
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
-import company.aura.erp.dto.invoice.InvoiceImportCustomerRequest;
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.invoice.InvoiceUrlResponse;
 import company.aura.erp.dto.order.OrderResponse;
@@ -68,8 +66,6 @@ class InvoiceControllerTest {
     @Test
     @DisplayName("Deve criar nota fiscal via controller retornando 201 CREATED")
     void createInvoiceSuccess() {
-        InvoiceCreateRequest request = new InvoiceCreateRequest(5L);
-
         MockMultipartFile xmlFile = new MockMultipartFile("xmlFile", "nfe.xml", "application/xml", "<xml/>".getBytes());
         MockMultipartFile danfePdf = new MockMultipartFile("danfePdf", "danfe.pdf", "application/pdf", "%PDF".getBytes());
 
@@ -82,11 +78,11 @@ class InvoiceControllerTest {
                 LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now()
         );
 
-        when(invoiceService.createExternalInvoice(eq(request), eq(xmlFile), eq(danfePdf), eq(userPrincipal)))
+        when(invoiceService.createExternalInvoice(eq(xmlFile), eq(danfePdf), eq(userPrincipal)))
                 .thenReturn(responseDto);
 
         ResponseEntity<InvoiceResponse> response = invoiceController.createInvoice(
-                request, xmlFile, danfePdf, userPrincipal
+                xmlFile, danfePdf, userPrincipal
         );
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
@@ -96,7 +92,7 @@ class InvoiceControllerTest {
         assertEquals("https://r2/danfe.pdf", response.getBody().getPdfUrl());
         assertEquals("https://r2/nfe.xml", response.getBody().getXmlUrl());
 
-        verify(invoiceService, times(1)).createExternalInvoice(eq(request), eq(xmlFile), eq(danfePdf), eq(userPrincipal));
+        verify(invoiceService, times(1)).createExternalInvoice(eq(xmlFile), eq(danfePdf), eq(userPrincipal));
     }
 
     @Test
@@ -127,32 +123,6 @@ class InvoiceControllerTest {
         assertEquals(1L, response.getBody().getInvoiceId());
         assertEquals(1, response.getBody().getCreatedCount());
         verify(invoiceXmlImportService, times(1)).importCatalogItemsFromInvoice(request, userPrincipal);
-    }
-
-    @Test
-    @DisplayName("Deve criar cliente a partir do XML via controller retornando 201 CREATED")
-    void createCustomerFromXmlSuccess() {
-        InvoiceImportCustomerRequest request = InvoiceImportCustomerRequest.builder()
-                .invoiceId(1L)
-                .build();
-
-        PartnerResponse partnerResponse = new PartnerResponse(
-                20L, 10L, true, false, false, PersonType.PJ, "12345678000199",
-                "Cliente XML Ltda", 1, "12345678", "cliente@xml.com", "11999999999",
-                "ACTIVE", "Rua A", "100", null, "Centro", "3550308", "São Paulo", "SP", "01001000",
-                "1058", "Brasil", LocalDateTime.now(), LocalDateTime.now()
-        );
-
-        when(invoiceXmlImportService.createCustomerFromInvoice(request, userPrincipal))
-                .thenReturn(partnerResponse);
-
-        ResponseEntity<PartnerResponse> response = invoiceController.createCustomerFromXml(request, userPrincipal);
-
-        assertEquals(HttpStatus.CREATED, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(20L, response.getBody().id());
-        assertEquals(true, response.getBody().isCustomer());
-        verify(invoiceXmlImportService, times(1)).createCustomerFromInvoice(request, userPrincipal);
     }
 
     @Test

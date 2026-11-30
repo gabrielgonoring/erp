@@ -1,6 +1,5 @@
 package company.aura.erp.service;
 
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.order.LinkOrderInvoice;
 import company.aura.erp.dto.order.OrderExternalInvoiceRequest;
@@ -135,7 +134,7 @@ class OrderInvoiceServiceTest {
                 .totalAmount(BigDecimal.valueOf(250.00))
                 .build();
 
-        when(invoiceService.createExternalInvoice(any(InvoiceCreateRequest.class), eq(xmlFile), eq(pdfFile), eq(userPrincipal)))
+        when(invoiceService.createExternalInvoice(eq(xmlFile), eq(pdfFile), eq(userPrincipal)))
                 .thenReturn(invoiceResponse);
 
         InvoiceResponse response = orderInvoiceService.linkExternalInvoice(orderEntity, request, xmlFile, pdfFile, userPrincipal);

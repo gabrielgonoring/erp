@@ -1,6 +1,5 @@
 package company.aura.erp.service;
 
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.EnvironmentType;
@@ -514,7 +513,7 @@ class InvoiceXmlReaderServiceTest {
                 .build();
 
         InvoiceEntity invoiceEntity = InvoiceMapper.buildInvoiceEntity(
-                user, new InvoiceCreateRequest(5L), parsed, "https://r2/nfe.xml", "https://r2/danfe.pdf"
+                user, 5L, parsed, "https://r2/nfe.xml", "https://r2/danfe.pdf"
         );
 
         assertNotNull(invoiceEntity);

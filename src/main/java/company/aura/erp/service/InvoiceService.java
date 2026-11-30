@@ -1,12 +1,16 @@
 package company.aura.erp.service;
 
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
+import company.aura.erp.dto.company.CompanyResponse;
 import company.aura.erp.dto.invoice.InvoiceResponse;
+import company.aura.erp.dto.partner.PartnerCreateRequest;
+import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.mapper.InvoiceMapper;
+import company.aura.erp.mapper.PartnerMapper;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
 import company.aura.erp.modules.invoice.domain.InvoiceIdentificationData;
+import company.aura.erp.modules.invoice.domain.InvoicePartnerData;
 import company.aura.erp.modules.invoice.domain.InvoiceTotalsData;
 import company.aura.erp.modules.invoice.domain.ParsedInvoiceXml;
 import company.aura.erp.modules.invoice.service.InvoiceXmlReaderService;
@@ -28,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 import static company.aura.erp.mapper.InvoiceMapper.buildInvoiceEntity;
 import static company.aura.erp.util.InvoiceUtil.*;
@@ -39,31 +44,33 @@ public class InvoiceService {
 
     private final InvoiceRepository invoiceRepository;
     private final PartnerService partnerService;
+    private final CompanyService companyService;
     private final CloudflareR2Service r2Service;
     private final InvoiceXmlReaderService invoiceXmlReaderService;
 
     @Transactional
-    public InvoiceResponse createExternalInvoice(InvoiceCreateRequest request, MultipartFile xmlFile, MultipartFile pdfFile, UserPrincipal currentUser) {
-        Long partnerId = request != null ? request.getPartnerId() : null;
-        log.info("createExternalInvoice() - START - partnerId={}, companyId={}", partnerId, currentUser.getCompanyId());
+    public InvoiceResponse createExternalInvoice(MultipartFile xmlFile, MultipartFile pdfFile, UserPrincipal currentUser) {
+        log.info("createExternalInvoice() - START - companyId={}", currentUser.getCompanyId());
 
-        validateExternalInvoiceInputs(request, xmlFile, pdfFile, currentUser);
+        validateExternalInvoiceInputs(xmlFile, pdfFile, currentUser);
 
         ParsedInvoiceXml parsedXml = parseInvoiceXml(xmlFile);
         String accessKey = extractAccessKey(parsedXml);
 
         validateUniqueAccessKey(accessKey, currentUser);
 
+        Long partnerId = resolveOrCreatePartnerId(parsedXml, currentUser);
+
         UploadedInvoice uploadedInvoice = uploadInvoiceOnBucket(accessKey, xmlFile, pdfFile, currentUser);
 
-        InvoiceEntity saved = saveInvoiceInDatabase(request, parsedXml, uploadedInvoice, currentUser);
+        InvoiceEntity saved = saveInvoiceInDatabase(partnerId, parsedXml, uploadedInvoice, currentUser);
 
         InvoiceResponse response = InvoiceMapper.fromEntity(saved);
 
-        log.info("createExternalInvoice() - END - invoiceId={}, accessKey={}, totalAmount={}",
-                response.getId(), response.getAccessKey(), response.getTotalAmount());
+        log.info("createExternalInvoice() - END - invoiceId={}, partnerId={}, accessKey={}, totalAmount={}", response.getId(), response.getPartnerId(), response.getAccessKey(), response.getTotalAmount());
         return response;
     }
+
 
     @Transactional(readOnly = true)
     public LoadedInvoiceXml loadAndParseXml(Long invoiceId, Long companyId) {
@@ -163,24 +170,99 @@ public class InvoiceService {
         return invoice;
     }
 
-    private void validateExternalInvoiceInputs(InvoiceCreateRequest request, MultipartFile xmlFile, MultipartFile danfePdf, UserPrincipal currentUser) {
-        log.info("validateExternalInvoiceInputs() - START - partnerId={}, companyId={}",
-                request != null ? request.getPartnerId() : null, currentUser.getCompanyId());
+    private void validateExternalInvoiceInputs(MultipartFile xmlFile, MultipartFile danfePdf, UserPrincipal currentUser) {
+        log.info("validateExternalInvoiceInputs() - START - companyId={}", currentUser != null ? currentUser.getCompanyId() : null);
 
-        if (request == null || request.getPartnerId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O ID do parceiro (cliente/destinatário) é obrigatório.");
-        }
         if (xmlFile == null || xmlFile.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O arquivo XML da nota fiscal é obrigatório.");
         }
         if (danfePdf == null || danfePdf.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O arquivo PDF da DANFE é obrigatório.");
         }
-        if (!partnerService.existsByIdAndCompanyId(request.getPartnerId(), currentUser.getCompanyId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Parceiro não foi encontrado para esta empresa.");
+
+        log.info("validateExternalInvoiceInputs() - END - companyId={}", currentUser != null ? currentUser.getCompanyId() : null);
+    }
+
+    private Long resolveOrCreatePartnerId(ParsedInvoiceXml parsedXml, UserPrincipal currentUser) {
+        Long companyId = currentUser.getCompanyId();
+        ResolvedInvoicePartner resolved = resolveInvoicePartner(parsedXml, currentUser);
+        InvoicePartnerData partnerData = resolved.partnerData();
+        boolean isInbound = resolved.inbound();
+
+        if (partnerData == null || !PartnerMapper.hasValidDocument(partnerData.getDocument())) {
+            log.warn("resolveOrCreatePartnerId() - WARN - Partner in XML cannot be identified - companyId={}, isInbound={}", companyId, isInbound);
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não foi possível identificar o parceiro no XML da nota fiscal (CPF/CNPJ ausente ou inválido).");
         }
 
-        log.info("validateExternalInvoiceInputs() - END - partnerId={}", request.getPartnerId());
+        String normalizedDoc = PartnerMapper.normalizeDocument(partnerData.getDocument());
+        Optional<PartnerResponse> existingPartner = partnerService.findByDocumentAndCompanyId(normalizedDoc, companyId);
+        if (existingPartner.isPresent()) {
+            log.info("resolveOrCreatePartnerId() - Partner found - partnerId={}, document={}, companyId={}", existingPartner.get().id(), normalizedDoc, companyId);
+            return existingPartner.get().id();
+        }
+
+        if (StringUtils.isBlank(partnerData.getName())) {
+            log.warn("resolveOrCreatePartnerId() - WARN - Partner name missing in XML - document={}, companyId={}", normalizedDoc, companyId);
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não foi possível cadastrar o parceiro a partir do XML da nota fiscal (nome ausente).");
+        }
+
+        PartnerCreateRequest partnerRequest = isInbound
+                ? PartnerMapper.toSupplierCreateRequest(partnerData)
+                : PartnerMapper.toCustomerCreateRequest(partnerData);
+
+        PartnerResponse createdPartner = partnerService.save(partnerRequest, companyId);
+
+        log.info("resolveOrCreatePartnerId() - Partner created - partnerId={}, isCustomer={}, isSupplier={}, document={}, companyId={}", createdPartner.id(), createdPartner.isCustomer(), createdPartner.isSupplier(), createdPartner.document(), companyId);
+        return createdPartner.id();
+    }
+
+    private ResolvedInvoicePartner resolveInvoicePartner(ParsedInvoiceXml parsedXml, UserPrincipal currentUser) {
+        if (parsedXml == null) {
+            return new ResolvedInvoicePartner(null, false);
+        }
+
+        Integer operationType = parsedXml.getIdentification() != null
+                ? parsedXml.getIdentification().getOperationType()
+                : null;
+        boolean operationInbound = Integer.valueOf(0).equals(operationType);
+
+        InvoicePartnerData emitter = parsedXml.getEmitter();
+        InvoicePartnerData recipient = parsedXml.getRecipient();
+        String ownCompanyCnpj = PartnerMapper.normalizeDocument(resolveOwnCompanyCnpj(currentUser));
+        String emitterDoc = emitter != null ? PartnerMapper.normalizeDocument(emitter.getDocument()) : null;
+        String recipientDoc = recipient != null ? PartnerMapper.normalizeDocument(recipient.getDocument()) : null;
+
+        if (StringUtils.isNotBlank(ownCompanyCnpj)) {
+            if (emitter != null && ownCompanyCnpj.equals(emitterDoc)) {
+                return new ResolvedInvoicePartner(recipient, operationInbound);
+            }
+            if (recipient != null && ownCompanyCnpj.equals(recipientDoc)) {
+                return new ResolvedInvoicePartner(emitter, true);
+            }
+        }
+
+        if (emitter == null && recipient == null) {
+            return new ResolvedInvoicePartner(parsedXml.getPartner(), operationInbound);
+        }
+
+        InvoicePartnerData partnerData = operationInbound
+                ? (emitter != null ? emitter : recipient)
+                : (recipient != null ? recipient : emitter);
+        return new ResolvedInvoicePartner(partnerData, operationInbound);
+    }
+
+    private String resolveOwnCompanyCnpj(UserPrincipal currentUser) {
+        if (currentUser == null || currentUser.getCompanyId() == null) {
+            return null;
+        }
+        try {
+            CompanyResponse company = companyService.findById(currentUser);
+            return company != null ? company.cnpj() : null;
+        } catch (ResponseStatusException ex) {
+            log.warn("resolveOwnCompanyCnpj() - WARN - Could not load company CNPJ for companyId={}, error={}",
+                    currentUser.getCompanyId(), ex.getReason());
+            return null;
+        }
     }
 
     private ParsedInvoiceXml parseInvoiceXml(MultipartFile xmlFile) {
@@ -258,14 +340,17 @@ public class InvoiceService {
     private record UploadedInvoice(String xmlUrl, String pdfUrl) {
     }
 
+    private record ResolvedInvoicePartner(InvoicePartnerData partnerData, boolean inbound) {
+    }
+
     private InvoiceEntity saveInvoiceInDatabase(
-            InvoiceCreateRequest request,
+            Long partnerId,
             ParsedInvoiceXml parsedXml,
             UploadedInvoice uploadedInvoice,
             UserPrincipal currentUser
     ) {
-        log.info("saveInvoiceInDatabase() - START - partnerId={}, companyId={}", request.getPartnerId(), currentUser.getCompanyId());
-        InvoiceEntity entity = buildInvoiceEntity(currentUser, request, parsedXml, uploadedInvoice.xmlUrl(), uploadedInvoice.pdfUrl());
+        log.info("saveInvoiceInDatabase() - START - partnerId={}, companyId={}", partnerId, currentUser.getCompanyId());
+        InvoiceEntity entity = buildInvoiceEntity(currentUser, partnerId, parsedXml, uploadedInvoice.xmlUrl(), uploadedInvoice.pdfUrl());
         InvoiceEntity saved = invoiceRepository.save(entity);
         log.info("saveInvoiceInDatabase() - END - invoiceId={}", saved.getId());
         return saved;

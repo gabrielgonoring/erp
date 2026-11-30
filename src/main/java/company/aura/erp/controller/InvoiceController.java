@@ -2,10 +2,8 @@ package company.aura.erp.controller;
 
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
-import company.aura.erp.dto.invoice.InvoiceImportCustomerRequest;
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.invoice.InvoiceUrlResponse;
 import company.aura.erp.dto.order.OrderResponse;
@@ -41,18 +39,17 @@ public class InvoiceController {
 
     @PostMapping(value = "/external", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<InvoiceResponse> createInvoice(
-            @ModelAttribute @Valid InvoiceCreateRequest formRequest,
             @RequestPart(value = "xmlFile", required = false) MultipartFile xmlFile,
             @RequestPart(value = "pdfFile", required = false) MultipartFile pdfFile,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        log.info("createInvoice() - START - partnerId={}, companyId={}",
-                formRequest != null ? formRequest.getPartnerId() : null,
-                userPrincipal != null ? userPrincipal.getCompanyId() : null);
+        log.info("createInvoice() - START - companyId={}", userPrincipal != null ? userPrincipal.getCompanyId() : null);
 
-        InvoiceResponse response = invoiceService.createExternalInvoice(formRequest, xmlFile, pdfFile, userPrincipal);
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, pdfFile, userPrincipal);
 
-        log.info("createInvoice() - END - invoiceId={}", response != null ? response.getId() : null);
+        log.info("createInvoice() - END - invoiceId={}, partnerId={}",
+                response != null ? response.getId() : null,
+                response != null ? response.getPartnerId() : null);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -69,21 +66,6 @@ public class InvoiceController {
         log.info("importCatalogItemsFromXml() - END - invoiceId={}, created={}, existing={}, skipped={}",
                 request.getInvoiceId(), response.getCreatedCount(), response.getExistingCount(), response.getSkippedCount());
         return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/xml/customer")
-    public ResponseEntity<PartnerResponse> createCustomerFromXml(
-            @RequestBody @Valid InvoiceImportCustomerRequest request,
-            @AuthenticationPrincipal UserPrincipal userPrincipal
-    ) {
-        log.info("createCustomerFromXml() - START - invoiceId={}, companyId={}",
-                request.getInvoiceId(), userPrincipal.getCompanyId());
-
-        PartnerResponse response = invoiceXmlImportService.createCustomerFromInvoice(request, userPrincipal);
-
-        log.info("createCustomerFromXml() - END - invoiceId={}, partnerId={}",
-                request.getInvoiceId(), response != null ? response.id() : null);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PostMapping("/xml/carrier")

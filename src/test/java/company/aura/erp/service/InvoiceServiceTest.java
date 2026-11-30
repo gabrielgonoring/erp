@@ -1,17 +1,22 @@
 package company.aura.erp.service;
 
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
+import company.aura.erp.dto.company.CompanyResponse;
 import company.aura.erp.dto.invoice.InvoiceResponse;
+import company.aura.erp.dto.partner.PartnerCreateRequest;
+import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.EnvironmentType;
 import company.aura.erp.enums.PaymentMethod;
+import company.aura.erp.enums.PersonType;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
 import company.aura.erp.modules.invoice.domain.InvoiceAdditionalInfoData;
+import company.aura.erp.modules.invoice.domain.InvoiceAddressData;
 import company.aura.erp.modules.invoice.domain.InvoiceBillingData;
 import company.aura.erp.modules.invoice.domain.InvoiceFreightData;
 import company.aura.erp.modules.invoice.domain.InvoiceIdentificationData;
 import company.aura.erp.modules.invoice.domain.InvoiceInstallmentData;
+import company.aura.erp.modules.invoice.domain.InvoicePartnerData;
 import company.aura.erp.modules.invoice.domain.InvoicePaymentData;
 import company.aura.erp.modules.invoice.domain.InvoiceProtocolData;
 import company.aura.erp.modules.invoice.domain.InvoiceTotalsData;
@@ -26,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -62,6 +68,9 @@ class InvoiceServiceTest {
     private PartnerService partnerService;
 
     @Mock
+    private CompanyService companyService;
+
+    @Mock
     private CloudflareR2Service r2Service;
 
     @Mock
@@ -73,7 +82,7 @@ class InvoiceServiceTest {
     private Long companyId;
     private Long partnerId;
     private UserPrincipal userPrincipal;
-    private InvoiceCreateRequest request;
+    private CompanyResponse companyResponse;
     private MockMultipartFile xmlFile;
     private MockMultipartFile danfePdf;
     private ParsedInvoiceXml parsedInvoiceXml;
@@ -90,7 +99,12 @@ class InvoiceServiceTest {
                 .authorities(Collections.emptyList())
                 .build();
 
-        request = new InvoiceCreateRequest(partnerId);
+        companyResponse = new CompanyResponse(
+                companyId, "Minha Empresa Ltda", "Minha Empresa", "11111111000111",
+                "123", null, 1,
+                "Rua 1", "10", null, "Centro", "3550308", "São Paulo", "SP", "01001000",
+                "1058", "Brasil"
+        );
 
         xmlFile = new MockMultipartFile(
                 "xmlFile",
@@ -106,60 +120,23 @@ class InvoiceServiceTest {
                 "%PDF-1.4 teste".getBytes()
         );
 
-        LocalDate dueDate = LocalDate.now().plusDays(30);
-        LocalDateTime issuedAt = LocalDateTime.of(2026, 11, 27, 10, 0);
-
-        parsedInvoiceXml = ParsedInvoiceXml.builder()
-                .identification(InvoiceIdentificationData.builder()
-                        .accessKey("35261100000000000000550010000001011000000001")
-                        .documentType(DocumentType.NFE)
-                        .environment(EnvironmentType.PRD)
-                        .operationType(1)
-                        .invoiceNumber(101)
-                        .series(1)
-                        .issuedAt(issuedAt)
-                        .build())
-                .protocol(InvoiceProtocolData.builder()
-                        .authorizationProtocol("135260000000001")
-                        .authorized(true)
-                        .build())
-                .totals(InvoiceTotalsData.builder()
-                        .productsAmount(new BigDecimal("1500.00"))
-                        .freightAmount(BigDecimal.ZERO)
-                        .additionalExpenses(BigDecimal.ZERO)
-                        .discountAmount(BigDecimal.ZERO)
-                        .totalAmount(new BigDecimal("1500.00"))
-                        .build())
-                .freight(InvoiceFreightData.builder()
-                        .freightModeCode(9)
-                        .freightMode(FreightMode.NO_FREIGHT)
-                        .build())
-                .billing(InvoiceBillingData.builder()
-                        .payments(List.of(InvoicePaymentData.builder()
-                                .paymentMethod(PaymentMethod.PIX)
-                                .amount(new BigDecimal("1500.00"))
-                                .build()))
-                        .installments(List.of(InvoiceInstallmentData.builder()
-                                .installmentNumber("001")
-                                .dueDate(dueDate)
-                                .amount(new BigDecimal("1500.00"))
-                                .build()))
-                        .build())
-                .additionalInfo(InvoiceAdditionalInfoData.builder()
-                        .taxpayerInfo("Informações adicionais da nota")
-                        .build())
-                .build();
+        parsedInvoiceXml = buildParsedXml(
+                1,
+                buildPartnerData("11111111000111", "Minha Empresa Ltda", PersonType.PJ),
+                buildPartnerData("22222222000122", "Cliente Destinatário Ltda", PersonType.PJ)
+        );
     }
 
     @Test
-    @DisplayName("Deve criar nota fiscal externa lendo dados do XML com sucesso")
-    void createExternalInvoiceSuccess() {
-        when(partnerService.existsByIdAndCompanyId(partnerId, companyId)).thenReturn(true);
+    @DisplayName("Deve criar nota de saída recuperando customer existente pelo CNPJ/CPF do XML")
+    void createExternalInvoiceOutboundWithExistingCustomer() {
+        PartnerResponse existingCustomer = buildPartnerResponse(partnerId, true, false, false, "22222222000122", "Cliente Destinatário Ltda");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
         when(invoiceRepository.existsByCompanyIdAndAccessKey(companyId, "35261100000000000000550010000001011000000001")).thenReturn(false);
-
+        when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId)).thenReturn(Optional.of(existingCustomer));
         when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
-
         when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
             InvoiceEntity entity = invocation.getArgument(0);
             entity.setId(1L);
@@ -168,7 +145,7 @@ class InvoiceServiceTest {
             return entity;
         });
 
-        InvoiceResponse response = invoiceService.createExternalInvoice(request, xmlFile, danfePdf, userPrincipal);
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
 
         assertNotNull(response);
         assertEquals(1L, response.getId());
@@ -186,9 +163,183 @@ class InvoiceServiceTest {
         assertNotNull(response.getXmlUrl());
         assertNotNull(response.getPdfUrl());
 
+        verify(partnerService, never()).save(any(), anyLong());
         verify(invoiceXmlReaderService, times(1)).read(xmlFile);
         verify(r2Service, times(2)).upload(anyString(), any(InputStream.class), anyLong(), anyString());
         verify(invoiceRepository, times(1)).save(any(InvoiceEntity.class));
+    }
+
+    @Test
+    @DisplayName("Deve criar nota de saída criando novo partner tipo customer quando não existir")
+    void createExternalInvoiceOutboundCreatesCustomerWhenMissing() {
+        PartnerResponse createdCustomer = buildPartnerResponse(77L, true, false, false, "22222222000122", "Cliente Destinatário Ltda");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId)).thenReturn(Optional.empty());
+        when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdCustomer);
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(2L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(77L, response.getPartnerId());
+
+        ArgumentCaptor<PartnerCreateRequest> partnerCaptor = ArgumentCaptor.forClass(PartnerCreateRequest.class);
+        verify(partnerService).save(partnerCaptor.capture(), eq(companyId));
+        assertTrue(partnerCaptor.getValue().isCustomer());
+        assertFalse(partnerCaptor.getValue().isSupplier());
+        assertFalse(partnerCaptor.getValue().isCarrier());
+        assertEquals("22222222000122", partnerCaptor.getValue().document());
+        assertEquals("Cliente Destinatário Ltda", partnerCaptor.getValue().name());
+    }
+
+    @Test
+    @DisplayName("Deve criar nota de entrada recuperando supplier existente pelo CNPJ/CPF do XML")
+    void createExternalInvoiceInboundWithExistingSupplier() {
+        ParsedInvoiceXml inboundXml = buildParsedXml(
+                0,
+                buildPartnerData("33333333000133", "Fornecedor Exemplo SA", PersonType.PJ),
+                buildPartnerData("11111111000111", "Minha Empresa Ltda", PersonType.PJ)
+        );
+        PartnerResponse existingSupplier = buildPartnerResponse(88L, false, true, false, "33333333000133", "Fornecedor Exemplo SA");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(inboundXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("33333333000133", companyId)).thenReturn(Optional.of(existingSupplier));
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(3L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(88L, response.getPartnerId());
+        assertEquals(0, response.getOperationType());
+        verify(partnerService, never()).save(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("Deve criar nota de entrada criando novo partner tipo supplier quando não existir")
+    void createExternalInvoiceInboundCreatesSupplierWhenMissing() {
+        ParsedInvoiceXml inboundXml = buildParsedXml(
+                0,
+                buildPartnerData("33333333000133", "Fornecedor Novo Ltda", PersonType.PJ),
+                buildPartnerData("99999999000199", "Outro Destinatário", PersonType.PJ)
+        );
+        PartnerResponse createdSupplier = buildPartnerResponse(99L, false, true, false, "33333333000133", "Fornecedor Novo Ltda");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(inboundXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("33333333000133", companyId)).thenReturn(Optional.empty());
+        when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdSupplier);
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(4L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(99L, response.getPartnerId());
+
+        ArgumentCaptor<PartnerCreateRequest> partnerCaptor = ArgumentCaptor.forClass(PartnerCreateRequest.class);
+        verify(partnerService).save(partnerCaptor.capture(), eq(companyId));
+        assertFalse(partnerCaptor.getValue().isCustomer());
+        assertTrue(partnerCaptor.getValue().isSupplier());
+        assertFalse(partnerCaptor.getValue().isCarrier());
+        assertEquals("33333333000133", partnerCaptor.getValue().document());
+        assertEquals("Fornecedor Novo Ltda", partnerCaptor.getValue().name());
+    }
+
+    @Test
+    @DisplayName("Deve tratar nota de fornecedor com tpNF=1 e empresa como destinatária criando partner tipo supplier para o emitente")
+    void createExternalInvoiceSupplierNfeWithCompanyAsRecipientCreatesSupplier() {
+        ParsedInvoiceXml supplierNfeXml = buildParsedXml(
+                1,
+                buildPartnerData("44444444000144", "Distribuidora Fornecedora SA", PersonType.PJ),
+                buildPartnerData("11111111000111", "Minha Empresa Ltda", PersonType.PJ)
+        );
+        PartnerResponse createdSupplier = buildPartnerResponse(105L, false, true, false, "44444444000144", "Distribuidora Fornecedora SA");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(supplierNfeXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId)).thenReturn(Optional.empty());
+        when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdSupplier);
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(5L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(105L, response.getPartnerId());
+
+        ArgumentCaptor<PartnerCreateRequest> partnerCaptor = ArgumentCaptor.forClass(PartnerCreateRequest.class);
+        verify(partnerService).save(partnerCaptor.capture(), eq(companyId));
+        assertFalse(partnerCaptor.getValue().isCustomer());
+        assertTrue(partnerCaptor.getValue().isSupplier());
+        assertEquals("44444444000144", partnerCaptor.getValue().document());
+    }
+
+    @Test
+    @DisplayName("Deve criar nota fiscal externa com partnerId explícito quando informado (vinculação a pedido)")
+    void createExternalInvoiceWithExplicitPartnerIdSuccess() {
+        when(partnerService.existsByIdAndCompanyId(partnerId, companyId)).thenReturn(true);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(6L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(6L, response.getId());
+        assertEquals(partnerId, response.getPartnerId());
+        verify(partnerService, never()).save(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("Deve lançar UNPROCESSABLE_ENTITY quando não for possível identificar CPF/CNPJ do parceiro no XML")
+    void createExternalInvoiceMissingPartnerDocumentInXml() {
+        ParsedInvoiceXml xmlWithoutRecipientDoc = buildParsedXml(
+                1,
+                buildPartnerData("11111111000111", "Minha Empresa Ltda", PersonType.PJ),
+                buildPartnerData(null, "Consumidor Sem Documento", PersonType.PF)
+        );
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(xmlWithoutRecipientDoc);
+        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(r2Service, never()).upload(anyString(), any(InputStream.class), anyLong(), anyString());
+        verify(invoiceRepository, never()).save(any(InvoiceEntity.class));
     }
 
     @Test
@@ -263,12 +414,10 @@ class InvoiceServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar BAD_REQUEST se o partnerId estiver ausente")
+    @DisplayName("Deve lançar BAD_REQUEST se o partnerId estiver ausente quando informado explicitamente")
     void createExternalInvoiceMissingPartnerId() {
-        InvoiceCreateRequest emptyRequest = new InvoiceCreateRequest(null);
-
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                invoiceService.createExternalInvoice(emptyRequest, xmlFile, danfePdf, userPrincipal)
+                invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
@@ -281,7 +430,7 @@ class InvoiceServiceTest {
         MockMultipartFile emptyXml = new MockMultipartFile("xmlFile", "", "application/xml", new byte[0]);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                invoiceService.createExternalInvoice(request, emptyXml, danfePdf, userPrincipal)
+                invoiceService.createExternalInvoice(emptyXml, danfePdf, userPrincipal)
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
@@ -294,7 +443,7 @@ class InvoiceServiceTest {
         MockMultipartFile emptyPdf = new MockMultipartFile("danfePdf", "", "application/pdf", new byte[0]);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                invoiceService.createExternalInvoice(request, xmlFile, emptyPdf, userPrincipal)
+                invoiceService.createExternalInvoice(xmlFile, emptyPdf, userPrincipal)
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
@@ -302,12 +451,12 @@ class InvoiceServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar NOT_FOUND se o parceiro não pertencer à empresa")
+    @DisplayName("Deve lançar NOT_FOUND se o parceiro explícito não pertencer à empresa")
     void createExternalInvoicePartnerNotFound() {
         when(partnerService.existsByIdAndCompanyId(partnerId, companyId)).thenReturn(false);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                invoiceService.createExternalInvoice(request, xmlFile, danfePdf, userPrincipal)
+                invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
         );
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
@@ -317,11 +466,10 @@ class InvoiceServiceTest {
     @Test
     @DisplayName("Deve propagar InvoiceXmlParseException quando XML for inválido")
     void createExternalInvoiceInvalidXml() {
-        when(partnerService.existsByIdAndCompanyId(partnerId, companyId)).thenReturn(true);
         when(invoiceXmlReaderService.read(xmlFile)).thenThrow(new InvoiceXmlParseException("XML inválido"));
 
         assertThrows(InvoiceXmlParseException.class, () ->
-                invoiceService.createExternalInvoice(request, xmlFile, danfePdf, userPrincipal)
+                invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
         );
 
         verify(r2Service, never()).upload(anyString(), any(InputStream.class), anyLong(), anyString());
@@ -331,12 +479,11 @@ class InvoiceServiceTest {
     @Test
     @DisplayName("Deve lançar CONFLICT se já existir nota com a mesma chave de acesso na empresa")
     void createExternalInvoiceAlreadyExists() {
-        when(partnerService.existsByIdAndCompanyId(partnerId, companyId)).thenReturn(true);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
         when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(true);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                invoiceService.createExternalInvoice(request, xmlFile, danfePdf, userPrincipal)
+                invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
         );
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
@@ -346,16 +493,19 @@ class InvoiceServiceTest {
     @Test
     @DisplayName("Deve fazer rollback/limpeza dos arquivos no R2 quando falhar o upload do PDF")
     void createExternalInvoiceRollbackOnUploadFailure() throws Exception {
-        when(partnerService.existsByIdAndCompanyId(partnerId, companyId)).thenReturn(true);
+        PartnerResponse existingCustomer = buildPartnerResponse(partnerId, true, false, false, "22222222000122", "Cliente Destinatário Ltda");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
         when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId)).thenReturn(Optional.of(existingCustomer));
 
         when(r2Service.upload(anyString(), any(InputStream.class), anyLong(), anyString()))
                 .thenReturn("mock-key")
                 .thenThrow(new RuntimeException("Simulated S3 network failure"));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                invoiceService.createExternalInvoice(request, xmlFile, danfePdf, userPrincipal)
+                invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
         );
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, ex.getStatusCode());
@@ -538,5 +688,96 @@ class InvoiceServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
         assertTrue(ex.getReason().contains("Arquivo XML não encontrado"));
+    }
+
+    private ParsedInvoiceXml buildParsedXml(
+            int operationType,
+            InvoicePartnerData emitter,
+            InvoicePartnerData recipient
+    ) {
+        LocalDate dueDate = LocalDate.now().plusDays(30);
+        LocalDateTime issuedAt = LocalDateTime.of(2026, 11, 27, 10, 0);
+
+        return ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder()
+                        .accessKey("35261100000000000000550010000001011000000001")
+                        .documentType(DocumentType.NFE)
+                        .environment(EnvironmentType.PRD)
+                        .operationType(operationType)
+                        .invoiceNumber(101)
+                        .series(1)
+                        .issuedAt(issuedAt)
+                        .build())
+                .protocol(InvoiceProtocolData.builder()
+                        .authorizationProtocol("135260000000001")
+                        .authorized(true)
+                        .build())
+                .emitter(emitter)
+                .recipient(recipient)
+                .totals(InvoiceTotalsData.builder()
+                        .productsAmount(new BigDecimal("1500.00"))
+                        .freightAmount(BigDecimal.ZERO)
+                        .additionalExpenses(BigDecimal.ZERO)
+                        .discountAmount(BigDecimal.ZERO)
+                        .totalAmount(new BigDecimal("1500.00"))
+                        .build())
+                .freight(InvoiceFreightData.builder()
+                        .freightModeCode(9)
+                        .freightMode(FreightMode.NO_FREIGHT)
+                        .build())
+                .billing(InvoiceBillingData.builder()
+                        .payments(List.of(InvoicePaymentData.builder()
+                                .paymentMethod(PaymentMethod.PIX)
+                                .amount(new BigDecimal("1500.00"))
+                                .build()))
+                        .installments(List.of(InvoiceInstallmentData.builder()
+                                .installmentNumber("001")
+                                .dueDate(dueDate)
+                                .amount(new BigDecimal("1500.00"))
+                                .build()))
+                        .build())
+                .additionalInfo(InvoiceAdditionalInfoData.builder()
+                        .taxpayerInfo("Informações adicionais da nota")
+                        .build())
+                .build();
+    }
+
+    private InvoicePartnerData buildPartnerData(String document, String name, PersonType personType) {
+        return InvoicePartnerData.builder()
+                .personType(personType)
+                .document(document)
+                .name(name)
+                .indicatorIe(1)
+                .stateRegistration("11223344")
+                .email("contato@parceiro.com")
+                .phone("11999990000")
+                .address(InvoiceAddressData.builder()
+                        .street("Av Paulista")
+                        .number("1000")
+                        .neighborhood("Bela Vista")
+                        .ibgeCityCode("3550308")
+                        .city("São Paulo")
+                        .state("SP")
+                        .zipCode("01310100")
+                        .countryCode("1058")
+                        .countryName("Brasil")
+                        .build())
+                .build();
+    }
+
+    private PartnerResponse buildPartnerResponse(
+            Long id,
+            boolean isCustomer,
+            boolean isSupplier,
+            boolean isCarrier,
+            String document,
+            String name
+    ) {
+        return new PartnerResponse(
+                id, companyId, isCustomer, isSupplier, isCarrier, PersonType.PJ,
+                document, name, 1, null, null, null, "ACTIVE", null, null,
+                null, null, null, null, null, null, "1058", "Brasil",
+                LocalDateTime.now(), LocalDateTime.now()
+        );
     }
 }

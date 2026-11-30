@@ -1,6 +1,5 @@
 package company.aura.erp.mapper;
 
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
@@ -27,7 +26,7 @@ public class InvoiceMapper {
 
     public static InvoiceEntity buildInvoiceEntity(
             UserPrincipal currentUser,
-            InvoiceCreateRequest request,
+            Long partnerId,
             ParsedInvoiceXml parsedXml,
             String xmlUrl,
             String pdfUrl
@@ -35,8 +34,6 @@ public class InvoiceMapper {
         if (parsedXml == null) {
             return null;
         }
-
-        Long partnerId = request != null ? request.getPartnerId() : null;
 
         InvoiceEntity.InvoiceEntityBuilder builder = InvoiceEntity.builder()
                 .companyId(currentUser.getCompanyId())

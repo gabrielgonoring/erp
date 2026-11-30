@@ -7,7 +7,6 @@ import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
-import company.aura.erp.dto.invoice.InvoiceImportCustomerRequest;
 import company.aura.erp.dto.invoice.InvoiceSkippedCatalogItemResponse;
 import company.aura.erp.dto.order.OrderCreateRequest;
 import company.aura.erp.dto.order.OrderItemCreateRequest;
@@ -107,41 +106,6 @@ public class InvoiceXmlImportService {
 
         log.info("importCatalogItemsFromInvoice() - END - invoiceId={}, total={}, created={}, existing={}, skipped={}", invoiceId, response.getTotalItemsInXml(), response.getCreatedCount(), response.getExistingCount(), response.getSkippedCount());
         return response;
-    }
-
-    @Transactional
-    public PartnerResponse createCustomerFromInvoice(InvoiceImportCustomerRequest request, UserPrincipal currentUser) {
-
-        Long invoiceId = request.getInvoiceId();
-        Long companyId = currentUser.getCompanyId();
-
-        log.info("createCustomerFromInvoice() - START - invoiceId={}, companyId={}", invoiceId, companyId);
-
-        LoadedInvoiceXml loaded = invoiceService.loadAndParseXml(invoiceId, companyId);
-        InvoicePartnerData customerData = resolveCustomerCandidate(loaded.parsedXml(), currentUser);
-
-        if (customerData == null || !PartnerMapper.hasValidDocument(customerData.getDocument()) || StringUtils.isBlank(customerData.getName())) {
-            log.warn("createCustomerFromInvoice() - WARN - Customer in XML cannot be identified - invoiceId={}", invoiceId);
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não foi possível identificar o cliente no XML da nota fiscal (CPF/CNPJ ou nome ausente/inválido)."
-            );
-        }
-
-        String normalizedDoc = PartnerMapper.normalizeDocument(customerData.getDocument());
-        if (partnerService.findByDocumentAndCompanyId(normalizedDoc, companyId).isPresent()) {
-            log.warn("createCustomerFromInvoice() - WARN - Customer already exists for document={}, companyId={}", normalizedDoc, companyId);
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Já existe um cliente/parceiro cadastrado com o documento: " + normalizedDoc
-            );
-        }
-
-        PartnerCreateRequest partnerRequest = PartnerMapper.toCustomerCreateRequest(customerData);
-        PartnerResponse created = partnerService.save(partnerRequest, companyId);
-
-        log.info("createCustomerFromInvoice() - END - invoiceId={}, partnerId={}, document={}", invoiceId, created.id(), created.document());
-        return created;
     }
 
     @Transactional
@@ -286,28 +250,6 @@ public class InvoiceXmlImportService {
                 .description(xmlItem != null ? xmlItem.getDescription() : null)
                 .reason(reason)
                 .build();
-    }
-
-    private InvoicePartnerData resolveCustomerCandidate(ParsedInvoiceXml parsedXml, UserPrincipal currentUser) {
-        if (parsedXml == null) {
-            return null;
-        }
-        InvoicePartnerData recipient = parsedXml.getRecipient();
-        if (recipient == null) {
-            return null;
-        }
-
-        String ownCompanyCnpj = PartnerMapper.normalizeDocument(resolveOwnCompanyCnpj(currentUser));
-        String recipientDoc = PartnerMapper.normalizeDocument(recipient.getDocument());
-        if (StringUtils.isNotBlank(ownCompanyCnpj) && ownCompanyCnpj.equals(recipientDoc)) {
-            log.warn("resolveCustomerCandidate() - WARN - Recipient matches logged company CNPJ={}", ownCompanyCnpj);
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "O destinatário do XML corresponde à própria empresa logada e não pode ser cadastrado como cliente."
-            );
-        }
-
-        return recipient;
     }
 
     private PartnerResponse resolveExistingOrderPartner(InvoiceEntity invoice, ParsedInvoiceXml parsedXml, UserPrincipal currentUser) {

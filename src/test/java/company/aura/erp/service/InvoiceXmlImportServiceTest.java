@@ -8,7 +8,6 @@ import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
-import company.aura.erp.dto.invoice.InvoiceImportCustomerRequest;
 import company.aura.erp.dto.order.OrderCreateRequest;
 import company.aura.erp.dto.order.OrderResponse;
 import company.aura.erp.dto.partner.PartnerCreateRequest;
@@ -17,7 +16,6 @@ import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.CatalogItemType;
 import company.aura.erp.enums.OrderStatus;
 import company.aura.erp.enums.PersonType;
-import company.aura.erp.modules.invoice.domain.InvoiceAddressData;
 import company.aura.erp.modules.invoice.domain.InvoiceCarrierData;
 import company.aura.erp.modules.invoice.domain.InvoiceFreightData;
 import company.aura.erp.modules.invoice.domain.InvoiceIdentificationData;
@@ -199,110 +197,6 @@ class InvoiceXmlImportServiceTest {
         assertEquals(3, response.getSkippedItems().get(0).getItemNumber());
 
         verify(catalogItemService, times(1)).savePhysical(any(CatalogPhysicalItemCreateRequest.class), eq(companyId));
-    }
-
-    @Test
-    @DisplayName("Deve criar cliente a partir do XML quando identificável e ainda não existente")
-    void createCustomerFromInvoiceSuccess() {
-        InvoicePartnerData recipient = InvoicePartnerData.builder()
-                .personType(PersonType.PJ)
-                .document("22222222000122")
-                .name("Cliente Destinatário Ltda")
-                .indicatorIe(1)
-                .stateRegistration("11223344")
-                .email("contato@cliente.com")
-                .phone("11999990000")
-                .address(InvoiceAddressData.builder()
-                        .street("Av Paulista")
-                        .number("1000")
-                        .neighborhood("Bela Vista")
-                        .ibgeCityCode("3550308")
-                        .city("São Paulo")
-                        .state("SP")
-                        .zipCode("01310100")
-                        .countryCode("1058")
-                        .countryName("Brasil")
-                        .build())
-                .build();
-
-        ParsedInvoiceXml parsedXml = ParsedInvoiceXml.builder()
-                .recipient(recipient)
-                .build();
-
-        PartnerResponse savedCustomer = buildPartnerResponse(200L, true, false, false, "22222222000122", "Cliente Destinatário Ltda");
-
-        when(invoiceService.loadAndParseXml(invoiceId, companyId))
-                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedXml));
-        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
-        when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId))
-                .thenReturn(Optional.empty());
-        when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId)))
-                .thenReturn(savedCustomer);
-
-        PartnerResponse result = importService.createCustomerFromInvoice(
-                InvoiceImportCustomerRequest.builder().invoiceId(invoiceId).build(),
-                userPrincipal
-        );
-
-        assertNotNull(result);
-        assertEquals(200L, result.id());
-        assertTrue(result.isCustomer());
-
-        ArgumentCaptor<PartnerCreateRequest> captor = ArgumentCaptor.forClass(PartnerCreateRequest.class);
-        verify(partnerService).save(captor.capture(), eq(companyId));
-        assertTrue(captor.getValue().isCustomer());
-        assertFalse(captor.getValue().isSupplier());
-        assertFalse(captor.getValue().isCarrier());
-        assertEquals("22222222000122", captor.getValue().document());
-    }
-
-    @Test
-    @DisplayName("Não deve criar cliente quando já existir parceiro com o mesmo documento")
-    void createCustomerConflictWhenAlreadyExists() {
-        InvoicePartnerData recipient = InvoicePartnerData.builder()
-                .personType(PersonType.PJ)
-                .document("22222222000122")
-                .name("Cliente Destinatário Ltda")
-                .build();
-
-        when(invoiceService.loadAndParseXml(invoiceId, companyId))
-                .thenReturn(new LoadedInvoiceXml(invoiceEntity, ParsedInvoiceXml.builder().recipient(recipient).build()));
-        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
-        when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId))
-                .thenReturn(Optional.of(buildPartnerResponse(200L, true, false, false, "22222222000122", "Cliente Existente")));
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                importService.createCustomerFromInvoice(
-                        InvoiceImportCustomerRequest.builder().invoiceId(invoiceId).build(),
-                        userPrincipal
-                )
-        );
-
-        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
-        verify(partnerService, never()).save(any(), anyLong());
-    }
-
-    @Test
-    @DisplayName("Não deve criar cliente quando não for possível identificar por ausência de CPF/CNPJ")
-    void createCustomerUnidentifiableWithoutDocument() {
-        InvoicePartnerData recipient = InvoicePartnerData.builder()
-                .name("Consumidor Não Identificado")
-                .document(null)
-                .build();
-
-        when(invoiceService.loadAndParseXml(invoiceId, companyId))
-                .thenReturn(new LoadedInvoiceXml(invoiceEntity, ParsedInvoiceXml.builder().recipient(recipient).build()));
-        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                importService.createCustomerFromInvoice(
-                        InvoiceImportCustomerRequest.builder().invoiceId(invoiceId).build(),
-                        userPrincipal
-                )
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verify(partnerService, never()).save(any(), anyLong());
     }
 
     @Test

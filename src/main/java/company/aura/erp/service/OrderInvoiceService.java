@@ -1,6 +1,5 @@
 package company.aura.erp.service;
 
-import company.aura.erp.dto.invoice.InvoiceCreateRequest;
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.order.LinkOrderInvoice;
 import company.aura.erp.dto.order.OrderExternalInvoiceRequest;
@@ -67,11 +66,7 @@ public class OrderInvoiceService {
                 ? request.getInvoicePurpose()
                 : (request.getDocumentType() == DocumentType.NFSE ? InvoicePurpose.SERVICE : InvoicePurpose.PRODUCT);
 
-        InvoiceCreateRequest invoiceRequest = InvoiceCreateRequest.builder()
-                .partnerId(order.getPartnerId())
-                .build();
-
-        InvoiceResponse invoiceResponse = invoiceService.createExternalInvoice(invoiceRequest, xmlFile, pdfFile, currentUser);
+        InvoiceResponse invoiceResponse = invoiceService.createExternalInvoice(xmlFile, pdfFile, currentUser);
 
         OrderInvoiceEntity orderInvoice = OrderInvoiceEntity.builder()
                 .companyId(currentUser.getCompanyId())

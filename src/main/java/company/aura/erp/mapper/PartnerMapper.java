@@ -28,6 +28,18 @@ public class PartnerMapper {
     }
 
     public static PartnerCreateRequest toCustomerCreateRequest(InvoicePartnerData partnerData) {
+        return toPartnerCreateRequest(partnerData, true, false);
+    }
+
+    public static PartnerCreateRequest toSupplierCreateRequest(InvoicePartnerData partnerData) {
+        return toPartnerCreateRequest(partnerData, false, true);
+    }
+
+    private static PartnerCreateRequest toPartnerCreateRequest(
+            InvoicePartnerData partnerData,
+            boolean isCustomer,
+            boolean isSupplier
+    ) {
         if (partnerData == null) {
             return null;
         }
@@ -45,8 +57,8 @@ public class PartnerMapper {
 
         return new PartnerCreateRequest(
                 truncate(trimToNull(partnerData.getForeignId()), 100),
-                true,
-                false,
+                isCustomer,
+                isSupplier,
                 false,
                 personType,
                 document,
