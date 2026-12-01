@@ -7,6 +7,8 @@ import company.aura.erp.entity.CatalogServiceItemEntity;
 import company.aura.erp.enums.CatalogCategoryStatus;
 import company.aura.erp.enums.CatalogItemStatus;
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.CatalogPhysicalItemStatus;
+import company.aura.erp.enums.CatalogServiceItemStatus;
 import company.aura.erp.mapper.CatalogItemMapper;
 import company.aura.erp.repository.CatalogCategoryRepository;
 import company.aura.erp.repository.CatalogItemRepository;
@@ -70,6 +72,7 @@ public class CatalogItemService {
                 .icmsRate(request.icmsRate())
                 .pisRate(request.pisRate())
                 .cofinsRate(request.cofinsRate())
+                .status(CatalogPhysicalItemStatus.ACTIVE)
                 .build();
 
         item.setPhysicalItem(physicalItem);
@@ -108,6 +111,7 @@ public class CatalogItemService {
                 .cityTaxCode(request.cityTaxCode())
                 .issRate(request.issRate() != null ? request.issRate() : BigDecimal.ZERO)
                 .issWithheld(Boolean.TRUE.equals(request.issWithheld()))
+                .status(CatalogServiceItemStatus.ACTIVE)
                 .build();
 
         item.setServiceItem(serviceItem);
@@ -142,6 +146,7 @@ public class CatalogItemService {
         if (physicalItem == null) {
             physicalItem = new CatalogPhysicalItemEntity();
             physicalItem.setCatalogItem(item);
+            physicalItem.setStatus(CatalogPhysicalItemStatus.ACTIVE);
             item.setPhysicalItem(physicalItem);
         }
 
@@ -189,6 +194,7 @@ public class CatalogItemService {
         if (serviceItem == null) {
             serviceItem = new CatalogServiceItemEntity();
             serviceItem.setCatalogItem(item);
+            serviceItem.setStatus(CatalogServiceItemStatus.ACTIVE);
             item.setServiceItem(serviceItem);
         }
 

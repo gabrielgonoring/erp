@@ -3,6 +3,7 @@ package company.aura.erp.mapper;
 import company.aura.erp.dto.order.OrderShippingRequest;
 import company.aura.erp.dto.order.OrderShippingResponse;
 import company.aura.erp.entity.OrderShippingEntity;
+import company.aura.erp.enums.OrderShippingStatus;
 import company.aura.erp.modules.invoice.domain.InvoiceFreightData;
 import company.aura.erp.modules.invoice.domain.InvoiceVolumeData;
 import company.aura.erp.modules.invoice.domain.ParsedInvoiceXml;
@@ -11,6 +12,37 @@ import org.apache.commons.lang3.StringUtils;
 import java.math.BigDecimal;
 
 public class OrderShippingMapper {
+
+    public static OrderShippingEntity toEntity(Long orderId) {
+        return OrderShippingEntity.builder()
+                .orderId(orderId)
+                .status(OrderShippingStatus.ACTIVE)
+                .build();
+    }
+
+    public static OrderShippingEntity toEntity(Long orderId, OrderShippingRequest shippingReq) {
+        if (shippingReq == null) {
+            return null;
+        }
+        int freightMode = shippingReq.getFreightMode() != null ? shippingReq.getFreightMode() : 9;
+        return OrderShippingEntity.builder()
+                .orderId(orderId)
+                .carrierId(shippingReq.getCarrierId())
+                .freightMode(freightMode)
+                .vehiclePlate(shippingReq.getVehiclePlate())
+                .vehicleState(shippingReq.getVehicleState())
+                .rntrcCode(shippingReq.getRntrcCode())
+                .packageQuantity(shippingReq.getPackageQuantity() != null ? shippingReq.getPackageQuantity() : 1)
+                .packageSpecies(shippingReq.getPackageSpecies() != null ? shippingReq.getPackageSpecies() : "CAIXA")
+                .packageBrand(shippingReq.getPackageBrand())
+                .packageNumbering(shippingReq.getPackageNumbering())
+                .grossWeightKg(shippingReq.getGrossWeightKg() != null ? shippingReq.getGrossWeightKg() : BigDecimal.ZERO)
+                .netWeightKg(shippingReq.getNetWeightKg() != null ? shippingReq.getNetWeightKg() : BigDecimal.ZERO)
+                .trackingCode(shippingReq.getTrackingCode())
+                .shippingNotes(shippingReq.getShippingNotes())
+                .status(OrderShippingStatus.ACTIVE)
+                .build();
+    }
 
     public static OrderShippingResponse fromEntity(OrderShippingEntity entity) {
         if (entity == null) {

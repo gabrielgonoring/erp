@@ -7,6 +7,7 @@ import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderInvoiceEntity;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.InvoicePurpose;
+import company.aura.erp.enums.OrderInvoiceStatus;
 import company.aura.erp.enums.OrderStatus;
 import company.aura.erp.repository.OrderInvoiceRepository;
 import company.aura.erp.security.UserPrincipal;
@@ -175,6 +176,7 @@ class OrderInvoiceServiceTest {
                 .orderId(orderId)
                 .invoiceId(200L)
                 .invoicePurpose(InvoicePurpose.UNSPECIFIED)
+                .status(OrderInvoiceStatus.ACTIVE)
                 .build();
 
         when(orderInvoiceRepository.findByCompanyIdAndOrderId(companyId, orderId))
@@ -197,6 +199,7 @@ class OrderInvoiceServiceTest {
                 .orderId(orderId)
                 .invoiceId(200L)
                 .invoicePurpose(InvoicePurpose.UNSPECIFIED)
+                .status(OrderInvoiceStatus.ACTIVE)
                 .build();
 
         when(orderInvoiceRepository.findByCompanyIdAndOrderIdAndInvoiceId(companyId, orderId, 200L))

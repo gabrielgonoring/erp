@@ -2,14 +2,9 @@ package company.aura.erp.service;
 
 import company.aura.erp.constants.BucketFolders;
 import company.aura.erp.dto.order.*;
-import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.PaymentTransactionEntity;
 import company.aura.erp.entity.ReceivableEntity;
-import company.aura.erp.enums.PartnerStatus;
-import company.aura.erp.enums.PaymentMethod;
-import company.aura.erp.enums.PaymentTransactionType;
-import company.aura.erp.enums.ReceivableOriginType;
-import company.aura.erp.enums.ReceivableStatus;
+import company.aura.erp.enums.*;
 import company.aura.erp.mapper.PaymentTransactionMapper;
 import company.aura.erp.mapper.ReceivableMapper;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
@@ -33,7 +28,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -42,15 +36,20 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ReceivedService {
 
+    private static final List<PaymentTransactionStatus> IGNORED_TRANSACTION_STATUSES = List.of(
+            PaymentTransactionStatus.DELETED,
+            PaymentTransactionStatus.CANCELED
+    );
+ 
     private final ReceivableRepository receivableRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
-    private final PartnerRepository partnerRepository;
+    private final PartnerService partnerService;
     private final CloudflareR2Service r2Service;
 
 
     public List<ReceivableResponse> findReceivableResponses(Long orderId) {
         log.info("findReceivableResponses() - START - orderId={}", orderId);
-        List<ReceivableEntity> receivables = receivableRepository.findByOrderId(orderId);
+        List<ReceivableEntity> receivables = receivableRepository.findByOrderIdAndStatusNotIn(orderId, List.of(PayableStatus.DELETED));
         List<ReceivableResponse> responses = receivables.stream()
                 .map(receivable -> ReceivableMapper.fromEntity(receivable, null))
                 .toList();
@@ -60,7 +59,7 @@ public class ReceivedService {
 
     public List<ReceivableResponse> findReceivableResponsesByServiceOrderId(Long serviceOrderId) {
         log.info("findReceivableResponsesByServiceOrderId() - START - serviceOrderId={}", serviceOrderId);
-        List<ReceivableEntity> receivables = receivableRepository.findByServiceOrderId(serviceOrderId);
+        List<ReceivableEntity> receivables = findReceivableByServiceOrderId(serviceOrderId);
         List<ReceivableResponse> responses = receivables.stream()
                 .map(receivable -> ReceivableMapper.fromEntity(receivable, null))
                 .toList();
@@ -71,20 +70,24 @@ public class ReceivedService {
     @Transactional
     public List<ReceivableResponse> linkServiceOrderReceivablesToOrder(Long serviceOrderId, Long orderId) {
         log.info("linkServiceOrderReceivablesToOrder() - START - serviceOrderId={}, orderId={}", serviceOrderId, orderId);
-        List<ReceivableEntity> receivables = receivableRepository.findByServiceOrderId(serviceOrderId);
+        
+        List<ReceivableEntity> receivables = findReceivableByServiceOrderId(serviceOrderId);
+        
         if (receivables.isEmpty()) {
             log.info("linkServiceOrderReceivablesToOrder() - END - serviceOrderId={}, orderId={}, linkedCount=0", serviceOrderId, orderId);
             return Collections.emptyList();
         }
 
         receivables.forEach(receivable -> receivable.setOrderId(orderId));
+        
         List<ReceivableEntity> savedReceivables = receivableRepository.saveAll(receivables);
+        
         List<ReceivableResponse> responses = savedReceivables.stream()
                 .map(receivable -> ReceivableMapper.fromEntity(receivable, null))
                 .toList();
 
-        log.info("linkServiceOrderReceivablesToOrder() - END - serviceOrderId={}, orderId={}, linkedCount={}",
-                serviceOrderId, orderId, responses.size());
+        log.info("linkServiceOrderReceivablesToOrder() - END - serviceOrderId={}, orderId={}, linkedCount={}", serviceOrderId, orderId, responses.size());
+        
         return responses;
     }
 
@@ -101,18 +104,18 @@ public class ReceivedService {
         log.info("processReceivables() - END - companyId={}, processedCount={}", companyId, receivables.size());
     }
 
-
     public ReceivableResponse payReceivable(Long companyId, Long receivableId, PaymentTransactionRequest request) {
         log.info("payReceivable() - START - companyId: {}, receivableId={}, amountPaid={}", companyId, receivableId, request != null ? request.getAmountPaid() : null);
 
         ReceivableEntity receivable = findReceivable(companyId, receivableId);
-
+ 
         validateReceivableToPay(receivable);
-
-        List<PaymentTransactionEntity> existingTransactions = paymentTransactionRepository.findByReceivableId(receivableId);
-
+ 
+        List<PaymentTransactionEntity> existingTransactions = paymentTransactionRepository
+                .findByReceivableIdAndStatusNotIn(receivableId, IGNORED_TRANSACTION_STATUSES);
+ 
         BigDecimal currentPaymentAmount = retrieveCurrentPaymentAmount(existingTransactions);
-
+ 
         BigDecimal totalAmount = receivable.getAmount() != null ? receivable.getAmount() : BigDecimal.ZERO;
 
         validateRemainingValue(request, totalAmount, currentPaymentAmount);
@@ -139,37 +142,37 @@ public class ReceivedService {
 
         ReceivableEntity receivable = findReceivable(companyId, receivableId);
 
-        if (receivable.getStatus() == ReceivableStatus.CANCELED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível editar um recebível cancelado.");
+        if (receivable.getStatus() == ReceivableStatus.DELETED || receivable.getStatus() == ReceivableStatus.CANCELED) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível editar um recebível cancelado/excluido.");
         }
-
-        partnerRepository.findByIdAndCompanyIdAndStatusNot(
-                        request.getPartnerId(),
-                        companyId,
-                        PartnerStatus.DELETED.name()
-                )
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Parceiro não encontrado"));
+        
+        checkIfPartnerExists(companyId, request);
 
         ReceivableMapper.updateEntity(receivable, request);
-
+ 
         ReceivableEntity saved = receivableRepository.save(receivable);
-        List<PaymentTransactionEntity> transactions = paymentTransactionRepository.findByReceivableId(receivableId);
+        
+        List<PaymentTransactionEntity> transactions = paymentTransactionRepository
+                .findByReceivableIdAndStatusNotIn(receivableId, IGNORED_TRANSACTION_STATUSES);
+        
         ReceivableResponse response = ReceivableMapper.fromEntity(saved, transactions);
-
+ 
         log.info("updateReceivable() - END - companyId={}, receivableId={}, status={}", companyId, receivableId, response != null ? response.getStatus() : null);
         return response;
     }
 
+    private void checkIfPartnerExists(Long companyId, ReceivableUpdateRequest request) {
+        partnerService.findActiveByIdAndCompanyId(request.getPartnerId(), companyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Parceiro não encontrado"));
+    }
+
     @Transactional
-    public ReceivableResponse updatePaymentTransaction(
-            Long companyId,
-            Long receivableId,
-            Long transactionId,
-            PaymentTransactionUpdateRequest request
-    ) {
+    public ReceivableResponse updatePaymentTransaction(Long companyId, Long receivableId, Long transactionId, PaymentTransactionUpdateRequest request) {
+        
         log.info("updatePaymentTransaction() - START - companyId={}, receivableId={}, transactionId={}", companyId, receivableId, transactionId);
 
         ReceivableEntity receivable = findReceivable(companyId, receivableId);
+        
         if (receivable.getStatus() == ReceivableStatus.CANCELED) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível editar o pagamento de um recebível cancelado.");
         }
@@ -177,20 +180,23 @@ public class ReceivedService {
         PaymentTransactionEntity transaction = findPaymentTransaction(companyId, receivableId, transactionId);
         PaymentTransactionMapper.updateEntity(transaction, request);
         paymentTransactionRepository.save(transaction);
-
-        List<PaymentTransactionEntity> transactions = paymentTransactionRepository.findByReceivableId(receivableId);
+ 
+        List<PaymentTransactionEntity> transactions = paymentTransactionRepository
+                .findByReceivableIdAndStatusNotIn(receivableId, IGNORED_TRANSACTION_STATUSES);
+        
         ReceivableResponse response = ReceivableMapper.fromEntity(receivable, transactions);
-
+ 
         log.info("updatePaymentTransaction() - END - companyId={}, receivableId={}, transactionId={}, status={}",
                 companyId, receivableId, transactionId, response != null ? response.getStatus() : null);
         return response;
     }
-
+ 
     private PaymentTransactionEntity findPaymentTransaction(Long companyId, Long receivableId, Long transactionId) {
-        return paymentTransactionRepository.findByIdAndReceivableIdAndCompanyId(transactionId, receivableId, companyId)
+        return paymentTransactionRepository
+                .findByIdAndReceivableIdAndCompanyIdAndStatusNotIn(transactionId, receivableId, companyId, IGNORED_TRANSACTION_STATUSES)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transação de pagamento não encontrada"));
     }
-
+ 
     private ReceivableStatus getReceivableStatusAfterPayment(BigDecimal newTotalPaid, BigDecimal receivableAmount) {
         if (newTotalPaid.compareTo(receivableAmount) >= 0) {
             return ReceivableStatus.PAID;
@@ -222,6 +228,8 @@ public class ReceivedService {
     private BigDecimal retrieveCurrentPaymentAmount(List<PaymentTransactionEntity> existingTransactions) {
         return existingTransactions.stream()
                 .filter(Objects::nonNull)
+                .filter(tx -> tx.getStatus() != PaymentTransactionStatus.DELETED
+                        && tx.getStatus() != PaymentTransactionStatus.CANCELED)
                 .map(tx -> {
                     BigDecimal amount = tx.getAmountPaid() != null ? tx.getAmountPaid() : BigDecimal.ZERO;
                     return tx.getTransactionType() == PaymentTransactionType.REFUND ? amount.negate() : amount;
@@ -240,7 +248,7 @@ public class ReceivedService {
         }
     }
 
-
+    @Transactional
     public ReceivableResponse cancelReceivable(Long companyId, Long receivableId) {
         log.info("cancelReceivable() - START - companyId={}, receivableId={}", companyId, receivableId);
 
@@ -249,14 +257,17 @@ public class ReceivedService {
         if (receivable.getStatus() == ReceivableStatus.PAID || receivable.getStatus() == ReceivableStatus.PARTIALLY_PAID) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível cancelar uma parcela que já possui pagamentos.");
         }
+ 
+        List<PaymentTransactionEntity> existingTransactions = paymentTransactionRepository
+                .findByReceivableIdAndStatusNotIn(receivableId, IGNORED_TRANSACTION_STATUSES);
 
-        List<PaymentTransactionEntity> existingTransactions = paymentTransactionRepository.findByReceivableId(receivableId);
         if (!existingTransactions.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível cancelar uma parcela que possui transações de pagamento.");
         }
 
         receivable.setStatus(ReceivableStatus.CANCELED);
         receivable.setPendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+
         ReceivableEntity saved = receivableRepository.save(receivable);
 
         ReceivableResponse response = ReceivableMapper.fromEntity(saved, Collections.emptyList());
@@ -264,54 +275,64 @@ public class ReceivedService {
         return response;
     }
 
-    @Transactional(readOnly = true)
-    public boolean hasNonCanceledReceivablesForOrder(Long orderId, Long companyId) {
-        log.info("hasNonCanceledReceivablesForOrder() - START - orderId={}, companyId={}", orderId, companyId);
-        boolean exists = receivableRepository.existsByOrderIdAndCompanyIdAndStatusNot(
-                orderId, companyId, ReceivableStatus.CANCELED
-        );
-        log.info("hasNonCanceledReceivablesForOrder() - END - orderId={}, companyId={}, exists={}", orderId, companyId, exists);
-        return exists;
-    }
 
     @Transactional
-    public void cancelOrderReceivablesAndTransactions(Long orderId, Long companyId) {
-        log.info("cancelOrderReceivablesAndTransactions() - START - orderId={}, companyId={}", orderId, companyId);
+    public ReceivableResponse deleteReceivable(Long companyId, Long receivableId) {
+        log.info("deleteReceivable() - START - companyId={}, receivableId={}", companyId, receivableId);
 
-        List<ReceivableEntity> receivables = receivableRepository.findByOrderId(orderId).stream()
-                .filter(r -> r.getCompanyId() == null || Objects.equals(r.getCompanyId(), companyId))
+        ReceivableEntity receivable = findReceivable(companyId, receivableId);
+
+        List<PaymentTransactionEntity> existingTransactions = paymentTransactionRepository.findByReceivableIdAndStatusNotIn(receivableId, IGNORED_TRANSACTION_STATUSES)
+                .stream()
+                .peek(e-> e.setStatus(PaymentTransactionStatus.DELETED))
                 .toList();
 
+        paymentTransactionRepository.saveAll(existingTransactions);
+
+        receivable.setStatus(ReceivableStatus.DELETED);
+        ReceivableEntity saved = receivableRepository.save(receivable);
+
+        ReceivableResponse response = ReceivableMapper.fromEntity(saved, Collections.emptyList());
+        log.info("deleteReceivable() - END - companyId={}, receivableId={}, status={}", companyId, receivableId, response != null ? response.getStatus() : null);
+        return response;
+    }
+
+
+    @Transactional
+    public void deleteOrderReceivablesAndTransactions(Long orderId, Long companyId) {
+        log.info("deleteOrderReceivablesAndTransactions() - START - orderId={}, companyId={}", orderId, companyId);
+
+        List<ReceivableEntity> receivables = receivableRepository.findByOrderIdAndStatusNotIn(orderId, List.of(PayableStatus.DELETED));
+
         for (ReceivableEntity receivable : receivables) {
-            List<PaymentTransactionEntity> transactions = paymentTransactionRepository.findByReceivableId(receivable.getId());
+ 
+            List<PaymentTransactionEntity> transactions = paymentTransactionRepository
+                    .findByReceivableIdAndStatusNotIn(receivable.getId(), IGNORED_TRANSACTION_STATUSES);
+ 
             if (transactions != null && !transactions.isEmpty()) {
-                List<PaymentTransactionEntity> sortedTransactions = transactions.stream()
-                        .sorted(Comparator.comparing(tx -> tx.getRefundedTransactionId() == null ? 1 : 0))
-                        .toList();
-                paymentTransactionRepository.deleteAll(sortedTransactions);
+                transactions.forEach(tx -> tx.setStatus(PaymentTransactionStatus.DELETED));
+                paymentTransactionRepository.saveAll(transactions);
             }
-            receivable.setStatus(ReceivableStatus.CANCELED);
-            receivable.setPendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+
+            receivable.setStatus(ReceivableStatus.DELETED);
         }
 
         if (!receivables.isEmpty()) {
             receivableRepository.saveAll(receivables);
         }
 
-        log.info("cancelOrderReceivablesAndTransactions() - END - orderId={}, companyId={}, canceledCount={}",
-                orderId, companyId, receivables.size());
+        log.info("deleteOrderReceivablesAndTransactions() - END - orderId={}, companyId={}, canceledCount={}", orderId, companyId, receivables.size());
     }
 
     @Transactional
     public void cancelServiceOrderReceivables(Long serviceOrderId, Long companyId) {
         log.info("cancelServiceOrderReceivables() - START - serviceOrderId={}, companyId={}", serviceOrderId, companyId);
 
-        List<ReceivableEntity> receivables = receivableRepository.findByServiceOrderId(serviceOrderId).stream()
+        List<ReceivableEntity> receivables = findReceivableByServiceOrderId(serviceOrderId).stream()
                 .filter(r -> r.getCompanyId() == null || Objects.equals(r.getCompanyId(), companyId))
                 .toList();
 
-        boolean hasPaidOrPartiallyPaid = receivables.stream()
-                .anyMatch(r -> r.getStatus() == ReceivableStatus.PAID || r.getStatus() == ReceivableStatus.PARTIALLY_PAID);
+        boolean hasPaidOrPartiallyPaid = isHasPaidOrPartiallyPaid(receivables);
 
         if (hasPaidOrPartiallyPaid) {
             throw new ResponseStatusException(
@@ -336,6 +357,16 @@ public class ReceivedService {
                 serviceOrderId, companyId, receivablesToCancel.size());
     }
 
+    private List<ReceivableEntity> findReceivableByServiceOrderId(Long serviceOrderId) {
+        return receivableRepository.findByServiceOrderIdAndStatusNotIn(serviceOrderId, List.of(PayableStatus.DELETED));
+    }
+
+    private static boolean isHasPaidOrPartiallyPaid(List<ReceivableEntity> receivables) {
+        boolean hasPaidOrPartiallyPaid = receivables.stream()
+                .anyMatch(r -> r.getStatus() == ReceivableStatus.PAID || r.getStatus() == ReceivableStatus.PARTIALLY_PAID);
+        return hasPaidOrPartiallyPaid;
+    }
+
     public ReceivableResponse uploadPaymentFile(Long companyId, Long receivableId, MultipartFile file, String bankSlipCode) {
         log.info("uploadPaymentFile() - START - companyId={}, receivableId={}, originalFilename={}", companyId, receivableId, file != null ? file.getOriginalFilename() : null);
 
@@ -356,11 +387,12 @@ public class ReceivedService {
         if (bankSlipCode != null && !bankSlipCode.isBlank()) {
             receivable.setBankSlipCode(bankSlipCode.trim());
         }
-
+ 
         ReceivableEntity saved = receivableRepository.save(receivable);
-        List<PaymentTransactionEntity> transactions = paymentTransactionRepository.findByReceivableId(receivableId);
+        List<PaymentTransactionEntity> transactions = paymentTransactionRepository
+                .findByReceivableIdAndStatusNotIn(receivableId, IGNORED_TRANSACTION_STATUSES);
         ReceivableResponse response = ReceivableMapper.fromEntity(saved, transactions);
-
+ 
         log.info("uploadPaymentFile() - END - companyId={}, receivableId={}, paymentFileUrl={}", companyId, receivableId, fileUrl);
         return response;
     }
@@ -488,7 +520,8 @@ public class ReceivedService {
     public ReceivableResponse findById(Long companyId, Long receivableId) {
         log.info("findById() - START - companyId={}, receivableId={}", companyId, receivableId);
         ReceivableEntity receivable = findReceivable(companyId, receivableId);
-        List<PaymentTransactionEntity> transactions = paymentTransactionRepository.findByReceivableId(receivableId);
+        List<PaymentTransactionEntity> transactions = paymentTransactionRepository
+                .findByReceivableIdAndStatusNotIn(receivableId, IGNORED_TRANSACTION_STATUSES);
         ReceivableResponse response = ReceivableMapper.fromEntity(receivable, transactions);
         log.info("findById() - END - companyId={}, receivableId={}, status={}", companyId, receivableId, response != null ? response.getStatus() : null);
         return response;
@@ -566,6 +599,7 @@ public class ReceivedService {
                 .cardBrand(request.getCardBrand())
                 .nsuAuthorization(request.getNsuAuthorization())
                 .notes(request.getNotes())
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
 
         return paymentTransactionRepository.save(transaction);
@@ -583,24 +617,11 @@ public class ReceivedService {
                 .cardBrand(request.getCardBrand())
                 .nsuAuthorization(request.getNsuAuthorization())
                 .notes(request.getNotes())
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
 
         return paymentTransactionRepository.save(transaction);
     }
 
-    private PaymentTransactionEntity savePaymentTransactionFromNewReceivable(Long companyId, ReceivableRequest request, ReceivableEntity saved) {
-        PaymentTransactionEntity transaction = PaymentTransactionEntity.builder()
-                .receivableId(saved.getId())
-                .companyId(companyId)
-                .transactionType(PaymentTransactionType.PAYMENT)
-                .paidAt(LocalDateTime.now())
-                .amountPaid(saved.getAmount())
-                .paymentMethod(saved.getPaymentMethod())
-                .cardBrand(request.getCardBrand())
-                .nsuAuthorization(request.getNsuAuthorization())
-                .notes(request.getNotes())
-                .build();
-        return paymentTransactionRepository.save(transaction);
-    }
 
 }

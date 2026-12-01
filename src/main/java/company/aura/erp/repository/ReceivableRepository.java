@@ -4,6 +4,7 @@ import company.aura.erp.dto.dashboard.ReceivablesKpiSummary;
 import company.aura.erp.dto.job.ReceivableDueNotice;
 import company.aura.erp.dto.order.ReceivableSummaryResponse;
 import company.aura.erp.entity.ReceivableEntity;
+import company.aura.erp.enums.PayableStatus;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.ReceivableStatus;
 import org.springframework.data.domain.Page;
@@ -20,9 +21,9 @@ import java.util.Optional;
 @Repository
 public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Long> {
 
-    List<ReceivableEntity> findByOrderId(Long orderId);
+    List<ReceivableEntity> findByOrderIdAndStatusNotIn(Long orderId, List<PayableStatus> status);
 
-    List<ReceivableEntity> findByServiceOrderId(Long serviceOrderId);
+    List<ReceivableEntity> findByServiceOrderIdAndStatusNotIn(Long serviceOrderId,  List<PayableStatus> status);
 
     boolean existsByOrderIdAndCompanyIdAndStatusNot(Long orderId, Long companyId, ReceivableStatus status);
 

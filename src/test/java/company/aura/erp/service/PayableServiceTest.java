@@ -11,6 +11,7 @@ import company.aura.erp.repository.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -115,6 +116,7 @@ class PayableServiceTest {
         assertEquals(new BigDecimal("150.00"), response.getPaidAmount());
         assertEquals(1, response.getTransactions().size());
         assertEquals(10L, response.getTransactions().get(0).getId());
+        assertEquals(PayableTransactionStatus.ACTIVE, response.getTransactions().get(0).getStatus());
     }
 
     @Test
@@ -165,7 +167,7 @@ class PayableServiceTest {
         );
 
         when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
-        when(payableTransactionRepository.findByPayableId(1L)).thenReturn(Collections.emptyList());
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED)).thenReturn(Collections.emptyList());
         when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(payableTransactionRepository.save(any(PayableTransactionEntity.class))).thenAnswer(inv -> {
             PayableTransactionEntity tx = inv.getArgument(0);
@@ -205,6 +207,7 @@ class PayableServiceTest {
                 .transactionType(PayableTransactionType.PAYMENT)
                 .amountPaid(new BigDecimal("200.00"))
                 .paymentMethod(PaymentMethod.PIX)
+                .status(PayableTransactionStatus.ACTIVE)
                 .build();
 
         PayableTransactionRequest reversalRequest = new PayableTransactionRequest(
@@ -212,7 +215,7 @@ class PayableServiceTest {
         );
 
         when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
-        when(payableTransactionRepository.findByPayableId(1L)).thenReturn(List.of(existingPayment));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED)).thenReturn(List.of(existingPayment));
         when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(payableTransactionRepository.save(any(PayableTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -235,12 +238,50 @@ class PayableServiceTest {
                 .build();
 
         when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
-        when(payableTransactionRepository.findByPayableId(1L)).thenReturn(Collections.emptyList());
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED)).thenReturn(Collections.emptyList());
         when(payableRepository.save(payable)).thenReturn(payable);
 
-        PayableResponse response = payableService.cancelPayable(10L, 1L);
+        PayableResponse response = payableService.deletePayable(10L, 1L);
 
         assertEquals(PayableStatus.CANCELED, response.getStatus());
+        verify(payableTransactionRepository, never()).deleteAll(anyList());
+        verify(payableTransactionRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("Deve cancelar conta a pagar marcando suas transações como DELETED em vez de apagar fisicamente")
+    void shouldCancelPayableMarkingTransactionsAsDeleted() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.PAID)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(BigDecimal.ZERO)
+                .build();
+        PayableTransactionEntity tx = PayableTransactionEntity.builder()
+                .id(50L)
+                .payableId(1L)
+                .companyId(10L)
+                .transactionType(PayableTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("100.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PayableTransactionStatus.ACTIVE)
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED)).thenReturn(List.of(tx));
+        when(payableRepository.save(payable)).thenReturn(payable);
+
+        PayableResponse response = payableService.deletePayable(10L, 1L);
+
+        assertEquals(PayableStatus.CANCELED, response.getStatus());
+        assertEquals(PayableTransactionStatus.DELETED, tx.getStatus());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<PayableTransactionEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(payableTransactionRepository).saveAll(captor.capture());
+        assertEquals(1, captor.getValue().size());
+        assertEquals(PayableTransactionStatus.DELETED, captor.getValue().get(0).getStatus());
+        verify(payableTransactionRepository, never()).deleteAll(anyList());
     }
 
     @Test
@@ -260,16 +301,17 @@ class PayableServiceTest {
                 .transactionType(PayableTransactionType.PAYMENT)
                 .amountPaid(new BigDecimal("100.00"))
                 .paymentMethod(PaymentMethod.PIX)
+                .status(PayableTransactionStatus.ACTIVE)
                 .build();
 
         MockMultipartFile file = new MockMultipartFile("file", "recibo.pdf", "application/pdf", "pdf".getBytes());
 
         when(payableRepository.findByIdAndCompanyId(2L, 10L)).thenReturn(Optional.of(payable));
-        when(payableTransactionRepository.findTopByPayableIdAndCompanyIdOrderByPaidAtDescIdDesc(2L, 10L))
+        when(payableTransactionRepository.findTopByPayableIdAndCompanyIdAndStatusNotOrderByPaidAtDescIdDesc(2L, 10L, PayableTransactionStatus.DELETED))
                 .thenReturn(Optional.of(tx));
         when(r2Service.upload(file, "payable-files/10/2")).thenReturn("payable-files/10/2/recibo.pdf");
         when(r2Service.getFileUrl("payable-files/10/2/recibo.pdf")).thenReturn("https://cdn/recibo.pdf");
-        when(payableTransactionRepository.findByPayableId(2L)).thenReturn(List.of(tx));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(2L, PayableTransactionStatus.DELETED)).thenReturn(List.of(tx));
         when(r2Service.generateTemporaryUrl("https://cdn/recibo.pdf", Duration.ofMinutes(5))).thenReturn("https://tmp/recibo.pdf");
         when(r2Service.extractKeyFromUrl("https://cdn/recibo.pdf")).thenReturn("payable-files/10/2/recibo.pdf");
 

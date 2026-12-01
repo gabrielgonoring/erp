@@ -1,5 +1,6 @@
 package company.aura.erp.entity;
 
+import company.aura.erp.enums.CatalogServiceItemStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -37,4 +38,8 @@ public class CatalogServiceItemEntity {
     @Builder.Default
     @Column(name = "iss_withheld")
     private Boolean issWithheld = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private CatalogServiceItemStatus status;
 }

@@ -11,6 +11,7 @@ import company.aura.erp.entity.ReceivableEntity;
 import company.aura.erp.entity.ServiceOrderEntity;
 import company.aura.erp.enums.OrderStatus;
 import company.aura.erp.enums.PaymentMethod;
+import company.aura.erp.enums.PaymentTransactionStatus;
 import company.aura.erp.enums.PaymentTransactionType;
 import company.aura.erp.enums.ReceivableOriginType;
 import company.aura.erp.enums.ReceivableStatus;
@@ -57,23 +58,25 @@ class DashboardRepositoryTest {
     private EntityManager entityManager;
 
     @Test
-    @DisplayName("getRealizedRevenueSummary — Deve somar pagamentos, descontar estornos e separar período atual e anterior")
+    @DisplayName("getRealizedRevenueSummary — Deve somar pagamentos, descontar estornos, ignorar DELETED e CANCELED e separar período atual e anterior")
     void shouldSummarizeRealizedRevenueForCurrentAndPreviousPeriod() {
         Long companyId = 1L;
         LocalDateTime prevStart = LocalDateTime.of(2026, 10, 9, 0, 0);
         LocalDateTime start = LocalDateTime.of(2026, 11, 1, 0, 0);
         LocalDateTime end = LocalDateTime.of(2026, 11, 23, 23, 59, 59, 999999999);
 
-        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("1000.00"), LocalDateTime.of(2026, 11, 5, 10, 0));
-        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("500.50"), LocalDateTime.of(2026, 11, 10, 14, 0));
-        saveTransactionWithPaidAt(companyId, PaymentTransactionType.REFUND, new BigDecimal("200.50"), LocalDateTime.of(2026, 11, 12, 16, 0));
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("1000.00"), LocalDateTime.of(2026, 11, 5, 10, 0), PaymentTransactionStatus.ACTIVE);
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("500.50"), LocalDateTime.of(2026, 11, 10, 14, 0), PaymentTransactionStatus.ACTIVE);
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.REFUND, new BigDecimal("200.50"), LocalDateTime.of(2026, 11, 12, 16, 0), PaymentTransactionStatus.ACTIVE);
 
-        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("900.00"), LocalDateTime.of(2026, 10, 15, 11, 0));
-        saveTransactionWithPaidAt(companyId, PaymentTransactionType.REFUND, new BigDecimal("100.00"), LocalDateTime.of(2026, 10, 20, 12, 0));
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("900.00"), LocalDateTime.of(2026, 10, 15, 11, 0), PaymentTransactionStatus.ACTIVE);
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.REFUND, new BigDecimal("100.00"), LocalDateTime.of(2026, 10, 20, 12, 0), PaymentTransactionStatus.ACTIVE);
 
-        // Fora do período e outra empresa (devem ser ignorados)
-        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("999.00"), LocalDateTime.of(2026, 10, 1, 9, 0));
-        saveTransactionWithPaidAt(2L, PaymentTransactionType.PAYMENT, new BigDecimal("888.00"), LocalDateTime.of(2026, 11, 10, 9, 0));
+        // DELETED, CANCELED, fora do período e outra empresa (devem ser ignorados)
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("1200.00"), LocalDateTime.of(2026, 11, 10, 9, 0), PaymentTransactionStatus.DELETED);
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("1300.00"), LocalDateTime.of(2026, 11, 10, 9, 30), PaymentTransactionStatus.CANCELED);
+        saveTransactionWithPaidAt(companyId, PaymentTransactionType.PAYMENT, new BigDecimal("999.00"), LocalDateTime.of(2026, 10, 1, 9, 0), PaymentTransactionStatus.ACTIVE);
+        saveTransactionWithPaidAt(2L, PaymentTransactionType.PAYMENT, new BigDecimal("888.00"), LocalDateTime.of(2026, 11, 10, 9, 0), PaymentTransactionStatus.ACTIVE);
 
         entityManager.flush();
         entityManager.clear();
@@ -243,7 +246,7 @@ class DashboardRepositoryTest {
         assertEquals(customDate, reloaded.getCreatedAt());
     }
 
-    private void saveTransactionWithPaidAt(Long companyId, PaymentTransactionType type, BigDecimal amount, LocalDateTime paidAt) {
+    private void saveTransactionWithPaidAt(Long companyId, PaymentTransactionType type, BigDecimal amount, LocalDateTime paidAt, PaymentTransactionStatus status) {
         PaymentTransactionEntity entity = paymentTransactionRepository.saveAndFlush(
                 PaymentTransactionEntity.builder()
                         .receivableId(1L)
@@ -251,6 +254,7 @@ class DashboardRepositoryTest {
                         .transactionType(type)
                         .amountPaid(amount)
                         .paymentMethod(PaymentMethod.PIX)
+                        .status(status)
                         .build()
         );
         entityManager.createNativeQuery("UPDATE payment_transactions SET paid_at = :paidAt WHERE id = :id")

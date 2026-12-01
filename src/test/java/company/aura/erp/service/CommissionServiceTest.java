@@ -40,6 +40,8 @@ class CommissionServiceTest {
     @Mock
     private CatalogItemRepository catalogItemRepository;
     @Mock
+    private CatalogCategoryRepository catalogCategoryRepository;
+    @Mock
     private PayableRepository payableRepository;
     @Mock
     private PayableService payableService;
@@ -63,6 +65,7 @@ class CommissionServiceTest {
                 .description("Corte Premium")
                 .totalPrice(new BigDecimal("200.00"))
                 .professionalId(5L)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         CollaboratorEntity collaborator = CollaboratorEntity.builder()
@@ -129,6 +132,7 @@ class CommissionServiceTest {
                 .description("Reparo")
                 .totalPrice(new BigDecimal("100.00"))
                 .professionalId(5L)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         CollaboratorEntity collaborator = CollaboratorEntity.builder()
@@ -146,6 +150,208 @@ class CommissionServiceTest {
         List<CommissionEntryResponse> result = commissionService.generateEntriesForOrder(order, List.of(item));
 
         assertTrue(result.isEmpty());
+        verify(commissionEntryRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateEntry — Deve editar por completo lançamento PENDING recalculando comissão quando commissionAmount for nulo")
+    void shouldUpdatePendingEntryCompletely() {
+        CommissionEntryEntity existing = CommissionEntryEntity.builder()
+                .id(900L)
+                .companyId(10L)
+                .collaboratorId(5L)
+                .collaboratorName("João")
+                .sourceType(CommissionSourceType.ORDER_ITEM)
+                .sourceDocumentId(100L)
+                .sourceItemId(500L)
+                .catalogItemId(77L)
+                .categoryId(3L)
+                .itemDescription("Corte")
+                .baseAmount(new BigDecimal("200.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .commissionAmount(new BigDecimal("20.00"))
+                .ruleId(1L)
+                .ruleSource(CommissionRuleSource.COMPANY_DEFAULT)
+                .status(CommissionEntryStatus.PENDING)
+                .occurredAt(LocalDateTime.of(2026, 11, 20, 14, 0))
+                .build();
+
+        CollaboratorEntity newCollaborator = CollaboratorEntity.builder()
+                .id(8L)
+                .companyId(10L)
+                .name("Maria")
+                .status(CollaboratorStatus.ACTIVE.name())
+                .build();
+
+        CatalogItemEntity newCatalogItem = new CatalogItemEntity();
+        newCatalogItem.setId(88L);
+        newCatalogItem.setCompanyId(10L);
+        newCatalogItem.setCategoryId(4L);
+
+        CatalogCategoryEntity category = CatalogCategoryEntity.builder()
+                .id(4L)
+                .companyId(10L)
+                .name("Estética")
+                .status(CatalogCategoryStatus.ACTIVE)
+                .build();
+
+        CommissionRuleEntity rule = CommissionRuleEntity.builder()
+                .id(2L)
+                .companyId(10L)
+                .commissionPercentage(new BigDecimal("12.50"))
+                .status(CommissionRuleStatus.ACTIVE)
+                .build();
+
+        LocalDateTime newOccurredAt = LocalDateTime.of(2026, 11, 25, 16, 30);
+        CommissionEntryUpdateRequest request = CommissionEntryUpdateRequest.builder()
+                .collaboratorId(8L)
+                .sourceType(CommissionSourceType.ORDER_ITEM)
+                .sourceDocumentId(101L)
+                .sourceItemId(501L)
+                .catalogItemId(88L)
+                .itemDescription("Coloração Premium")
+                .baseAmount(new BigDecimal("300.00"))
+                .appliedPercentage(new BigDecimal("12.50"))
+                .commissionAmount(null)
+                .ruleId(2L)
+                .ruleSource(CommissionRuleSource.COLLABORATOR_CATEGORY)
+                .occurredAt(newOccurredAt)
+                .build();
+
+        when(commissionEntryRepository.findByIdAndCompanyId(900L, 10L)).thenReturn(Optional.of(existing));
+        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(8L, 10L, CollaboratorStatus.DELETED.name()))
+                .thenReturn(Optional.of(newCollaborator));
+        when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(
+                10L, CommissionSourceType.ORDER_ITEM, 501L, 900L)).thenReturn(false);
+        when(catalogItemRepository.findByIdAndCompanyIdAndStatusNot(88L, 10L, CatalogItemStatus.DELETED.name()))
+                .thenReturn(Optional.of(newCatalogItem));
+        when(catalogCategoryRepository.findByIdAndCompanyIdAndStatusNot(4L, 10L, CatalogCategoryStatus.DELETED))
+                .thenReturn(Optional.of(category));
+        when(commissionRuleRepository.findByIdAndCompanyIdAndStatusNot(2L, 10L, CommissionRuleStatus.DELETED))
+                .thenReturn(Optional.of(rule));
+        when(commissionEntryRepository.save(any(CommissionEntryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CommissionEntryResponse response = commissionService.updateEntry(900L, request, 10L);
+
+        assertEquals(8L, response.getCollaboratorId());
+        assertEquals("Maria", response.getCollaboratorName());
+        assertEquals(101L, response.getSourceDocumentId());
+        assertEquals(501L, response.getSourceItemId());
+        assertEquals(88L, response.getCatalogItemId());
+        assertEquals(4L, response.getCategoryId());
+        assertEquals("Coloração Premium", response.getItemDescription());
+        assertEquals(new BigDecimal("300.00"), response.getBaseAmount());
+        assertEquals(new BigDecimal("12.50"), response.getAppliedPercentage());
+        assertEquals(new BigDecimal("37.50"), response.getCommissionAmount());
+        assertEquals(2L, response.getRuleId());
+        assertEquals(CommissionRuleSource.COLLABORATOR_CATEGORY, response.getRuleSource());
+        assertEquals(newOccurredAt, response.getOccurredAt());
+    }
+
+    @Test
+    @DisplayName("updateEntry — Deve manter commissionAmount informado manualmente e definir ruleSource MANUAL sem ruleId")
+    void shouldUpdatePendingEntryWithExplicitCommissionAmount() {
+        CommissionEntryEntity existing = CommissionEntryEntity.builder()
+                .id(900L)
+                .companyId(10L)
+                .collaboratorId(5L)
+                .sourceType(CommissionSourceType.ORDER_ITEM)
+                .sourceDocumentId(100L)
+                .sourceItemId(500L)
+                .status(CommissionEntryStatus.PENDING)
+                .build();
+        CollaboratorEntity collaborator = CollaboratorEntity.builder()
+                .id(5L)
+                .companyId(10L)
+                .name("João")
+                .build();
+
+        CommissionEntryUpdateRequest request = CommissionEntryUpdateRequest.builder()
+                .collaboratorId(5L)
+                .itemDescription("Ajuste manual")
+                .baseAmount(new BigDecimal("200.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .commissionAmount(new BigDecimal("45.00"))
+                .occurredAt(LocalDateTime.of(2026, 11, 21, 10, 0))
+                .build();
+
+        when(commissionEntryRepository.findByIdAndCompanyId(900L, 10L)).thenReturn(Optional.of(existing));
+        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(5L, 10L, CollaboratorStatus.DELETED.name()))
+                .thenReturn(Optional.of(collaborator));
+        when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(
+                10L, CommissionSourceType.ORDER_ITEM, 500L, 900L)).thenReturn(false);
+        when(commissionEntryRepository.save(any(CommissionEntryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CommissionEntryResponse response = commissionService.updateEntry(900L, request, 10L);
+
+        assertEquals(new BigDecimal("45.00"), response.getCommissionAmount());
+        assertEquals(CommissionRuleSource.MANUAL, response.getRuleSource());
+        assertNull(response.getRuleId());
+    }
+
+    @Test
+    @DisplayName("updateEntry — Deve rejeitar edição quando lançamento não estiver PENDING")
+    void shouldRejectEditingNonPendingEntry() {
+        CommissionEntryEntity existing = CommissionEntryEntity.builder()
+                .id(900L)
+                .companyId(10L)
+                .status(CommissionEntryStatus.IN_STATEMENT)
+                .statementId(50L)
+                .build();
+        CommissionEntryUpdateRequest request = CommissionEntryUpdateRequest.builder()
+                .collaboratorId(5L)
+                .itemDescription("Item")
+                .baseAmount(new BigDecimal("100.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .occurredAt(LocalDateTime.now())
+                .build();
+
+        when(commissionEntryRepository.findByIdAndCompanyId(900L, 10L)).thenReturn(Optional.of(existing));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> commissionService.updateEntry(900L, request, 10L));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(commissionEntryRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateEntry — Deve rejeitar edição quando origem já possuir outro lançamento cadastrado")
+    void shouldRejectEditingWhenDuplicateSourceItemExists() {
+        CommissionEntryEntity existing = CommissionEntryEntity.builder()
+                .id(900L)
+                .companyId(10L)
+                .sourceType(CommissionSourceType.ORDER_ITEM)
+                .sourceDocumentId(100L)
+                .sourceItemId(500L)
+                .status(CommissionEntryStatus.PENDING)
+                .build();
+        CollaboratorEntity collaborator = CollaboratorEntity.builder()
+                .id(5L)
+                .companyId(10L)
+                .name("João")
+                .build();
+
+        CommissionEntryUpdateRequest request = CommissionEntryUpdateRequest.builder()
+                .collaboratorId(5L)
+                .sourceType(CommissionSourceType.ORDER_ITEM)
+                .sourceItemId(999L)
+                .itemDescription("Item")
+                .baseAmount(new BigDecimal("100.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .occurredAt(LocalDateTime.now())
+                .build();
+
+        when(commissionEntryRepository.findByIdAndCompanyId(900L, 10L)).thenReturn(Optional.of(existing));
+        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(5L, 10L, CollaboratorStatus.DELETED.name()))
+                .thenReturn(Optional.of(collaborator));
+        when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(
+                10L, CommissionSourceType.ORDER_ITEM, 999L, 900L)).thenReturn(true);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> commissionService.updateEntry(900L, request, 10L));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
         verify(commissionEntryRepository, never()).save(any());
     }
 
@@ -256,7 +462,7 @@ class CommissionServiceTest {
 
         commissionService.cancelStatement(50L, 10L);
 
-        verify(payableService).cancelPayable(10L, 777L);
+        verify(payableService).deletePayable(10L, 777L);
         assertNull(entry.getStatementId());
         assertEquals(CommissionEntryStatus.PENDING, entry.getStatus());
         assertEquals(CommissionStatementStatus.CANCELED, statement.getStatus());

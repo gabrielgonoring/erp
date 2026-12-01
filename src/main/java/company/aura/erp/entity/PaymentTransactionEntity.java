@@ -1,6 +1,7 @@
 package company.aura.erp.entity;
 
 import company.aura.erp.enums.PaymentMethod;
+import company.aura.erp.enums.PaymentTransactionStatus;
 import company.aura.erp.enums.PaymentTransactionType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -55,6 +56,10 @@ public class PaymentTransactionEntity {
 
     @Column(name = "notes", length = 255)
     private String notes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private PaymentTransactionStatus status;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

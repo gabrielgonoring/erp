@@ -3,6 +3,7 @@ package company.aura.erp.mapper;
 import company.aura.erp.dto.serviceorder.ServiceOrderUpdateCreateRequest;
 import company.aura.erp.dto.serviceorder.ServiceOrderUpdateResponse;
 import company.aura.erp.entity.ServiceOrderUpdateEntity;
+import company.aura.erp.enums.ServiceOrderUpdateStatus;
 
 public class ServiceOrderUpdateMapper {
 
@@ -16,6 +17,7 @@ public class ServiceOrderUpdateMapper {
                 .serviceOrderId(serviceOrderId)
                 .eventType(request.getEventType())
                 .description(request.getDescription().trim())
+                .status(ServiceOrderUpdateStatus.ACTIVE)
                 .build();
     }
 

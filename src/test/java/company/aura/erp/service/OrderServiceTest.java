@@ -9,6 +9,8 @@ import org.springframework.mock.web.MockMultipartFile;
 
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.OrderItemStatus;
+import company.aura.erp.enums.OrderShippingStatus;
 import company.aura.erp.enums.OrderStatus;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.ReceivableOriginType;
@@ -130,6 +132,7 @@ class OrderServiceTest {
                 .unitPrice(BigDecimal.valueOf(50.00))
                 .discountAmount(BigDecimal.ZERO)
                 .totalPrice(BigDecimal.valueOf(50.00))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.saveInitialItems(eq(request), any(OrderEntity.class))).thenReturn(List.of(item));
@@ -184,6 +187,7 @@ class OrderServiceTest {
                 .grossWeightKg(BigDecimal.valueOf(4.5))
                 .netWeightKg(BigDecimal.valueOf(4.0))
                 .shippingNotes("Coleta manhã")
+                .status(OrderShippingStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.saveInitialShipping(eq(request), any(OrderEntity.class))).thenReturn(savedShippingEntity);
@@ -197,6 +201,7 @@ class OrderServiceTest {
                 .unitPrice(BigDecimal.valueOf(30.00))
                 .discountAmount(BigDecimal.ZERO)
                 .totalPrice(BigDecimal.valueOf(60.00))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.saveInitialItems(eq(request), any(OrderEntity.class))).thenReturn(List.of(item));
@@ -230,6 +235,7 @@ class OrderServiceTest {
                 .unitPrice(BigDecimal.valueOf(30.00))
                 .discountAmount(BigDecimal.valueOf(5.00))
                 .totalPrice(BigDecimal.valueOf(55.00))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.createItem(request, sampleOrder)).thenReturn(savedItem);
@@ -283,6 +289,7 @@ class OrderServiceTest {
                 .discountAmount(BigDecimal.valueOf(5.00))
                 .totalPrice(BigDecimal.valueOf(70.00))
                 .professionalId(8L)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.updateOrderItem(sampleOrder, 201L, request)).thenReturn(updatedItem);
@@ -333,6 +340,7 @@ class OrderServiceTest {
                 .id(10L)
                 .orderId(100L)
                 .trackingCode("TR123456789BR")
+                .status(OrderShippingStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(savedShipping);
@@ -343,6 +351,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(BigDecimal.valueOf(100.00))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -390,6 +399,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(BigDecimal.valueOf(15.00))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -433,6 +443,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(BigDecimal.valueOf(15.00))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -529,6 +540,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.SERVICE)
                 .totalPrice(BigDecimal.valueOf(150.00))
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -572,6 +584,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.SERVICE)
                 .totalPrice(BigDecimal.valueOf(150.00))
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -854,6 +867,7 @@ class OrderServiceTest {
                 .id(300L)
                 .orderId(100L)
                 .trackingCode("TRACK123")
+                .status(OrderShippingStatus.ACTIVE)
                 .build();
 
         when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(order));
@@ -1132,6 +1146,7 @@ class OrderServiceTest {
                 .discountAmount(new BigDecimal("10.00"))
                 .totalPrice(new BigDecimal("90.00"))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         OrderItemEntity item2 = OrderItemEntity.builder()
                 .id(202L)
@@ -1140,6 +1155,7 @@ class OrderServiceTest {
                 .discountAmount(new BigDecimal("5.00"))
                 .totalPrice(new BigDecimal("45.00"))
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -1222,6 +1238,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(new BigDecimal("100.00"))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -1251,7 +1268,7 @@ class OrderServiceTest {
         ReceivableResponse existingLinked = ReceivableResponse.builder()
                 .id(400L).orderId(100L).status(ReceivableStatus.PAID).amount(new BigDecimal("100.00")).build();
         OrderItemEntity item = OrderItemEntity.builder()
-                .id(201L).orderId(100L).itemType(CatalogItemType.SERVICE).totalPrice(new BigDecimal("100.00")).build();
+                .id(201L).orderId(100L).itemType(CatalogItemType.SERVICE).totalPrice(new BigDecimal("100.00")).status(OrderItemStatus.ACTIVE).build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -1278,6 +1295,7 @@ class OrderServiceTest {
                 .orderId(100L)
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(new BigDecimal("100.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         when(orderItemService.findOrderItems(100L)).thenReturn(List.of(item));
 
@@ -1321,6 +1339,7 @@ class OrderServiceTest {
                 .orderId(100L)
                 .itemType(CatalogItemType.SERVICE)
                 .totalPrice(new BigDecimal("85.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         when(orderItemService.findOrderItems(100L)).thenReturn(List.of(item));
 
@@ -1484,6 +1503,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(new BigDecimal("100.00"))
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         ReceivableResponse canceledReceivable = ReceivableResponse.builder()
                 .id(500L)

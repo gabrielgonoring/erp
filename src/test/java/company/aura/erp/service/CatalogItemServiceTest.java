@@ -8,6 +8,8 @@ import company.aura.erp.entity.CatalogServiceItemEntity;
 import company.aura.erp.enums.CatalogCategoryStatus;
 import company.aura.erp.enums.CatalogItemStatus;
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.CatalogPhysicalItemStatus;
+import company.aura.erp.enums.CatalogServiceItemStatus;
 import company.aura.erp.repository.CatalogCategoryRepository;
 import company.aura.erp.repository.CatalogItemRepository;
 import company.aura.erp.repository.CompanyRepository;
@@ -71,6 +73,7 @@ class CatalogItemServiceTest {
                 .defaultCsosn("102")
                 .gtinEan("7891234567890")
                 .origin(0)
+                .status(CatalogPhysicalItemStatus.ACTIVE)
                 .build();
         activePhysicalItem.setPhysicalItem(physicalEntity);
 
@@ -91,6 +94,7 @@ class CatalogItemServiceTest {
                 .lc116ServiceCode("01.07")
                 .issRate(new BigDecimal("5.00"))
                 .issWithheld(false)
+                .status(CatalogServiceItemStatus.ACTIVE)
                 .build();
         activeServiceItem.setServiceItem(serviceEntity);
     }

@@ -5,6 +5,7 @@ import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.dto.payable.PayableTransactionResponse;
 import company.aura.erp.entity.PayableEntity;
 import company.aura.erp.entity.PayableTransactionEntity;
+import company.aura.erp.enums.PayableTransactionStatus;
 import company.aura.erp.enums.PayableTransactionType;
 
 import java.time.LocalDateTime;
@@ -25,6 +26,7 @@ public class PayableTransactionMapper {
                 .paymentMethod(request.getPaymentMethod())
                 .receiptUrl(request.getReceiptUrl())
                 .notes(request.getNotes())
+                .status(PayableTransactionStatus.ACTIVE)
                 .build();
     }
 
@@ -44,6 +46,7 @@ public class PayableTransactionMapper {
                 .paymentMethod(request.getPaymentMethod())
                 .receiptUrl(request.getReceiptUrl())
                 .notes(request.getNotes())
+                .status(PayableTransactionStatus.ACTIVE)
                 .build();
     }
 
@@ -61,6 +64,7 @@ public class PayableTransactionMapper {
                 .paymentMethod(entity.getPaymentMethod())
                 .receiptUrl(entity.getReceiptUrl())
                 .notes(entity.getNotes())
+                .status(entity.getStatus())
                 .createdAt(entity.getCreatedAt())
                 .build();
     }

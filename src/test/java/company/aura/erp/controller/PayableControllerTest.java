@@ -120,7 +120,7 @@ class PayableControllerTest {
         ResponseEntity<Void> response = payableController.cancelPayable(1L, userPrincipal);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
-        verify(payableService).cancelPayable(10L, 1L);
+        verify(payableService).deletePayable(10L, 1L);
     }
 
     @Test

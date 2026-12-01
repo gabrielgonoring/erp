@@ -221,6 +221,7 @@ class CollaboratorServiceTest {
                 .quantity(new BigDecimal("1"))
                 .unitPrice(new BigDecimal("100.00"))
                 .totalPrice(new BigDecimal("100.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .createdAt(LocalDateTime.of(2026, 11, 10, 10, 0))
                 .build();
 

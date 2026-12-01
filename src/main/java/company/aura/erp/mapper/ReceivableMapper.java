@@ -5,11 +5,13 @@ import company.aura.erp.dto.order.ReceivableResponse;
 import company.aura.erp.dto.order.ReceivableUpdateRequest;
 import company.aura.erp.entity.PaymentTransactionEntity;
 import company.aura.erp.entity.ReceivableEntity;
+import company.aura.erp.enums.PaymentTransactionStatus;
 import company.aura.erp.enums.ReceivableStatus;
 
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 public class ReceivableMapper {
 
@@ -43,7 +45,12 @@ public class ReceivableMapper {
         }
 
         List<PaymentTransactionResponse> txResponses = transactions != null
-                ? transactions.stream().map(PaymentTransactionMapper::fromEntity).toList()
+                ? transactions.stream()
+                        .filter(Objects::nonNull)
+                        .filter(tx -> tx.getStatus() != PaymentTransactionStatus.DELETED
+                                && tx.getStatus() != PaymentTransactionStatus.CANCELED)
+                        .map(PaymentTransactionMapper::fromEntity)
+                        .toList()
                 : Collections.emptyList();
 
         BigDecimal totalAmount = entity.getAmount() != null ? entity.getAmount() : BigDecimal.ZERO;

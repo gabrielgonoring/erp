@@ -137,14 +137,6 @@ public class OrderController {
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/{id}/cancel")
-    public ResponseEntity<OrderResponse> cancelOrder(
-            @PathVariable Long id,
-            @AuthenticationPrincipal UserPrincipal userPrincipal
-    ) {
-        OrderResponse response = orderService.cancelOrder(id, userPrincipal.getCompanyId());
-        return ResponseEntity.ok(response);
-    }
 
     @PostMapping(value = "/{orderId}/invoice/external", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<InvoiceResponse> linkExternalInvoice(

@@ -24,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
@@ -86,6 +87,32 @@ class CommissionControllerTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(expected, response.getBody());
         verify(commissionService).findEntryById(1L, 10L);
+    }
+
+    @Test
+    @DisplayName("PUT /api/commissions/entries/{entryId} — Deve editar lançamento de comissão pendente")
+    void shouldUpdateEntry() {
+        CommissionEntryUpdateRequest request = CommissionEntryUpdateRequest.builder()
+                .collaboratorId(5L)
+                .itemDescription("Serviço atualizado")
+                .baseAmount(new BigDecimal("250.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .commissionAmount(new BigDecimal("25.00"))
+                .occurredAt(LocalDateTime.of(2026, 11, 20, 14, 0))
+                .build();
+        CommissionEntryResponse expected = CommissionEntryResponse.builder()
+                .id(1L)
+                .commissionAmount(new BigDecimal("25.00"))
+                .status(CommissionEntryStatus.PENDING)
+                .build();
+
+        when(commissionService.updateEntry(1L, request, 10L)).thenReturn(expected);
+
+        ResponseEntity<CommissionEntryResponse> response = commissionController.updateEntry(1L, request, userPrincipal);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(commissionService).updateEntry(1L, request, 10L);
     }
 
     @Test

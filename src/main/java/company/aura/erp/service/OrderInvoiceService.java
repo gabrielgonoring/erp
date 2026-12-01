@@ -6,6 +6,7 @@ import company.aura.erp.dto.order.OrderInvoiceResponse;
 import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderInvoiceEntity;
 import company.aura.erp.enums.InvoicePurpose;
+import company.aura.erp.enums.OrderInvoiceStatus;
 import company.aura.erp.mapper.OrderInvoiceMapper;
 import company.aura.erp.repository.OrderInvoiceRepository;
 import company.aura.erp.security.UserPrincipal;
@@ -41,6 +42,7 @@ public class OrderInvoiceService {
                 .invoiceId(invoiceId)
                 .invoicePurpose(InvoicePurpose.UNSPECIFIED)
                 .notes(request != null ? request.getNotes() : null)
+                .status(OrderInvoiceStatus.ACTIVE)
                 .build();
 
         OrderInvoiceEntity saved = orderInvoiceRepository.save(orderInvoice);

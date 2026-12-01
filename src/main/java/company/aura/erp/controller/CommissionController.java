@@ -64,6 +64,16 @@ public class CommissionController {
         return ResponseEntity.ok(response);
     }
 
+    @PutMapping("/entries/{entryId}")
+    public ResponseEntity<CommissionEntryResponse> updateEntry(
+            @PathVariable Long entryId,
+            @RequestBody @Valid CommissionEntryUpdateRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        CommissionEntryResponse response = commissionService.updateEntry(entryId, request, userPrincipal.getCompanyId());
+        return ResponseEntity.ok(response);
+    }
+
     @DeleteMapping("/entries/{entryId}")
     public ResponseEntity<Void> cancelEntry(
             @PathVariable Long entryId,
@@ -132,7 +142,7 @@ public class CommissionController {
         return ResponseEntity.ok(response);
     }
 
-    @DeleteMapping("/statements/{statementId}")
+    @PostMapping("/statements/{statementId}/cancel")
     public ResponseEntity<Void> cancelStatement(
             @PathVariable Long statementId,
             @AuthenticationPrincipal UserPrincipal userPrincipal

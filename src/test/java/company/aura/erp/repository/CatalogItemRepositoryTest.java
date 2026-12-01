@@ -5,6 +5,7 @@ import company.aura.erp.entity.CatalogItemEntity;
 import company.aura.erp.entity.CatalogPhysicalItemEntity;
 import company.aura.erp.enums.CatalogItemStatus;
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.CatalogPhysicalItemStatus;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -169,6 +170,7 @@ class CatalogItemRepositoryTest {
                 .ncm("84716052")
                 .defaultCfop("5102")
                 .gtinEan(gtinEan)
+                .status(CatalogPhysicalItemStatus.ACTIVE)
                 .build();
 
         item.setPhysicalItem(physical);

@@ -9,6 +9,7 @@ import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderItemEntity;
 import company.aura.erp.enums.CatalogItemType;
 import company.aura.erp.enums.CollaboratorStatus;
+import company.aura.erp.enums.OrderItemStatus;
 import company.aura.erp.repository.CatalogItemRepository;
 import company.aura.erp.repository.CollaboratorRepository;
 import company.aura.erp.repository.OrderItemRepository;
@@ -93,6 +94,7 @@ class OrderItemServiceTest {
         assertEquals(20L, item.getProfessionalId());
         assertEquals(BigDecimal.valueOf(50.00), item.getUnitPrice());
         assertEquals(BigDecimal.valueOf(50.00), item.getTotalPrice());
+        assertEquals(OrderItemStatus.ACTIVE, item.getStatus());
         verify(collaboratorRepository).findByIdAndCompanyIdAndStatusNot(20L, 10L, CollaboratorStatus.DELETED.name());
     }
 
@@ -115,6 +117,7 @@ class OrderItemServiceTest {
         assertNotNull(item);
         assertEquals(new BigDecimal("85.00"), item.getUnitPrice());
         assertEquals(new BigDecimal("160.00"), item.getTotalPrice());
+        assertEquals(OrderItemStatus.ACTIVE, item.getStatus());
     }
 
     @Test
@@ -141,6 +144,7 @@ class OrderItemServiceTest {
         assertEquals(1, items.size());
         assertEquals(new BigDecimal("75.00"), items.get(0).getUnitPrice());
         assertEquals(new BigDecimal("150.00"), items.get(0).getTotalPrice());
+        assertEquals(OrderItemStatus.ACTIVE, items.get(0).getStatus());
     }
 
     @Test
@@ -174,6 +178,7 @@ class OrderItemServiceTest {
                 .unitPrice(BigDecimal.valueOf(50.00))
                 .quantity(BigDecimal.ONE)
                 .totalPrice(BigDecimal.valueOf(50.00))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         OrderItemUpdateRequest request = new OrderItemUpdateRequest(
@@ -211,6 +216,7 @@ class OrderItemServiceTest {
                 .quantity(new BigDecimal("2"))
                 .discountAmount(BigDecimal.ZERO)
                 .totalPrice(new BigDecimal("100.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         OrderItemUpdateRequest request = OrderItemUpdateRequest.builder()
@@ -244,6 +250,7 @@ class OrderItemServiceTest {
                 .quantity(BigDecimal.ONE)
                 .discountAmount(BigDecimal.ZERO)
                 .totalPrice(new BigDecimal("80.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         OrderItemUpdateRequest request = OrderItemUpdateRequest.builder()
@@ -282,6 +289,7 @@ class OrderItemServiceTest {
                 .quantity(BigDecimal.ONE)
                 .discountAmount(BigDecimal.ZERO)
                 .totalPrice(new BigDecimal("80.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         OrderItemUpdateRequest request = OrderItemUpdateRequest.builder()
@@ -308,7 +316,7 @@ class OrderItemServiceTest {
     void shouldDeleteAllByOrderId() {
         orderItemService.deleteAllByOrderId(1L);
 
-        verify(orderItemRepository).deleteByOrderId(1L);
+        verify(orderItemRepository).updateStatusByOrderId(1L, OrderItemStatus.DELETED);
     }
 
     @Test
@@ -319,15 +327,17 @@ class OrderItemServiceTest {
                 .orderId(1L)
                 .itemType(CatalogItemType.PHYSICAL)
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         OrderItemEntity serviceItem = OrderItemEntity.builder()
                 .id(11L)
                 .orderId(1L)
                 .itemType(CatalogItemType.SERVICE)
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
-        when(orderItemRepository.findByOrderId(1L)).thenReturn(List.of(physicalItem, serviceItem));
+        when(orderItemRepository.findByOrderIdAndStatus(1L, OrderItemStatus.ACTIVE)).thenReturn(List.of(physicalItem, serviceItem));
         when(orderItemRepository.save(physicalItem)).thenReturn(physicalItem);
 
         List<OrderItemEntity> result = orderItemService.cancelItems(1L);

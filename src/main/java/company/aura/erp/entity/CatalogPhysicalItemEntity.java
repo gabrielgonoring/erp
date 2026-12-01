@@ -1,5 +1,6 @@
 package company.aura.erp.entity;
 
+import company.aura.erp.enums.CatalogPhysicalItemStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -57,4 +58,8 @@ public class CatalogPhysicalItemEntity {
 
     @Column(name = "cofins_rate", precision = 5, scale = 2)
     private BigDecimal cofinsRate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private CatalogPhysicalItemStatus status;
 }

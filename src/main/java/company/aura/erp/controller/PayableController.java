@@ -57,7 +57,7 @@ public class PayableController {
             @PathVariable Long payableId,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        payableService.cancelPayable(userPrincipal.getCompanyId(), payableId);
+        payableService.deletePayable(userPrincipal.getCompanyId(), payableId);
         return ResponseEntity.noContent().build();
     }
 
