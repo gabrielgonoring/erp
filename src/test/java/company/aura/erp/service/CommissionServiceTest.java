@@ -1,7 +1,7 @@
 package company.aura.erp.service;
 
 import company.aura.erp.dto.commission.*;
-import company.aura.erp.dto.payable.PayableTransactionRequest;
+import company.aura.erp.dto.payable.*;
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.*;
 import company.aura.erp.repository.*;
@@ -418,11 +418,8 @@ class CommissionServiceTest {
                 .build();
 
         when(commissionStatementRepository.findByIdAndCompanyId(50L, 10L)).thenReturn(Optional.of(savedStatement));
-        when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> {
-            PayableEntity p = inv.getArgument(0);
-            p.setId(777L);
-            return p;
-        });
+        when(payableService.createPayable(eq(10L), any(PayableRequest.class)))
+                .thenReturn(PayableResponse.builder().id(777L).build());
         when(commissionEntryRepository.findByStatementIdAndCompanyIdOrderByOccurredAtDescIdDesc(50L, 10L))
                 .thenReturn(List.of(entry));
 
@@ -503,8 +500,8 @@ class CommissionServiceTest {
     }
 
     @Test
-    @DisplayName("cancelEntriesForOrder — Deve cancelar lançamentos pendentes do pedido com sucesso")
-    void shouldCancelPendingEntriesForOrder() {
+    @DisplayName("deleteEntriesForOrder — Deve excluir (DELETED) lançamentos pendentes do pedido com sucesso")
+    void shouldDeletePendingEntriesForOrder() {
         CommissionEntryEntity entry1 = CommissionEntryEntity.builder()
                 .id(900L)
                 .companyId(10L)
@@ -523,26 +520,26 @@ class CommissionServiceTest {
         when(commissionEntryRepository.findByCompanyIdAndSourceTypeAndSourceDocumentId(10L, CommissionSourceType.ORDER_ITEM, 100L))
                 .thenReturn(List.of(entry1, entry2));
 
-        commissionService.cancelEntriesForOrder(100L, 10L);
+        commissionService.deleteEntriesForOrder(100L, 10L);
 
-        assertEquals(CommissionEntryStatus.CANCELED, entry1.getStatus());
+        assertEquals(CommissionEntryStatus.DELETED, entry1.getStatus());
         verify(commissionEntryRepository).saveAll(List.of(entry1));
     }
 
     @Test
-    @DisplayName("cancelEntriesForOrder — Deve permitir cancelamento quando pedido não possui lançamentos de comissão")
-    void shouldAllowCancelingOrderWithNoCommissionEntries() {
+    @DisplayName("deleteEntriesForOrder — Deve permitir exclusão quando pedido não possui lançamentos de comissão")
+    void shouldAllowDeletingOrderWithNoCommissionEntries() {
         when(commissionEntryRepository.findByCompanyIdAndSourceTypeAndSourceDocumentId(10L, CommissionSourceType.ORDER_ITEM, 100L))
                 .thenReturn(Collections.emptyList());
 
-        commissionService.cancelEntriesForOrder(100L, 10L);
+        commissionService.deleteEntriesForOrder(100L, 10L);
 
         verify(commissionEntryRepository, never()).saveAll(anyList());
     }
 
     @Test
-    @DisplayName("cancelEntriesForOrder — Deve lançar 422 quando existir comissão em fechamento, aprovada ou paga")
-    void shouldThrow422WhenCancelingOrderWithNonPendingOrStatementCommission() {
+    @DisplayName("deleteEntriesForOrder — Deve lançar 422 quando existir comissão em fechamento, aprovada ou paga")
+    void shouldThrow422WhenDeletingOrderWithNonPendingOrStatementCommission() {
         CommissionEntryEntity pendingEntry = CommissionEntryEntity.builder()
                 .id(900L)
                 .companyId(10L)
@@ -563,7 +560,7 @@ class CommissionServiceTest {
                 .thenReturn(List.of(pendingEntry, inStatementEntry));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> commissionService.cancelEntriesForOrder(100L, 10L));
+                () -> commissionService.deleteEntriesForOrder(100L, 10L));
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
         assertEquals(CommissionEntryStatus.PENDING, pendingEntry.getStatus());

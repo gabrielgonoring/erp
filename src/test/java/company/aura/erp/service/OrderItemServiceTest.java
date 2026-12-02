@@ -318,34 +318,4 @@ class OrderItemServiceTest {
 
         verify(orderItemRepository).updateStatusByOrderId(1L, OrderItemStatus.DELETED);
     }
-
-    @Test
-    @DisplayName("cancelItems — Deve reverter stockDeducted apenas dos itens que tiveram baixa de estoque")
-    void shouldCancelItemsAndRevertStockDeduction() {
-        OrderItemEntity physicalItem = OrderItemEntity.builder()
-                .id(10L)
-                .orderId(1L)
-                .itemType(CatalogItemType.PHYSICAL)
-                .stockDeducted(true)
-                .status(OrderItemStatus.ACTIVE)
-                .build();
-        OrderItemEntity serviceItem = OrderItemEntity.builder()
-                .id(11L)
-                .orderId(1L)
-                .itemType(CatalogItemType.SERVICE)
-                .stockDeducted(false)
-                .status(OrderItemStatus.ACTIVE)
-                .build();
-
-        when(orderItemRepository.findByOrderIdAndStatus(1L, OrderItemStatus.ACTIVE)).thenReturn(List.of(physicalItem, serviceItem));
-        when(orderItemRepository.save(physicalItem)).thenReturn(physicalItem);
-
-        List<OrderItemEntity> result = orderItemService.cancelItems(1L);
-
-        assertEquals(2, result.size());
-        assertEquals(Boolean.FALSE, physicalItem.getStockDeducted());
-        assertEquals(Boolean.FALSE, serviceItem.getStockDeducted());
-        verify(orderItemRepository).save(physicalItem);
-        verify(orderItemRepository, never()).save(serviceItem);
-    }
 }

@@ -26,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -46,11 +47,9 @@ class PayableServiceTest {
     @Mock
     private CollaboratorRepository collaboratorRepository;
     @Mock
-    private CommissionStatementRepository commissionStatementRepository;
-    @Mock
-    private CommissionEntryRepository commissionEntryRepository;
-    @Mock
     private CloudflareR2Service r2Service;
+    @Mock
+    private CommissionService commissionService;
 
     @InjectMocks
     private PayableService payableService;
@@ -149,19 +148,6 @@ class PayableServiceTest {
                 .status(PayableStatus.PENDING)
                 .build();
 
-        CommissionStatementEntity statement = CommissionStatementEntity.builder()
-                .id(20L)
-                .companyId(10L)
-                .payableId(1L)
-                .status(CommissionStatementStatus.APPROVED)
-                .build();
-        CommissionEntryEntity entry = CommissionEntryEntity.builder()
-                .id(30L)
-                .companyId(10L)
-                .statementId(20L)
-                .status(CommissionEntryStatus.APPROVED)
-                .build();
-
         PayableTransactionRequest txRequest = new PayableTransactionRequest(
                 new BigDecimal("200.00"), PaymentMethod.PIX, null, null, "Pgto total"
         );
@@ -174,56 +160,12 @@ class PayableServiceTest {
             tx.setId(50L);
             return tx;
         });
-        when(commissionStatementRepository.findByPayableIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(statement));
-        when(commissionEntryRepository.findByStatementIdAndCompanyIdOrderByOccurredAtDescIdDesc(20L, 10L))
-                .thenReturn(List.of(entry));
 
         PayableResponse response = payableService.payPayable(10L, 1L, txRequest);
 
         assertEquals(PayableStatus.PAID, response.getStatus());
         assertEquals(BigDecimal.ZERO.setScale(2), response.getPendingAmount());
-        assertEquals(CommissionStatementStatus.PAID, statement.getStatus());
-        assertEquals(CommissionEntryStatus.PAID, entry.getStatus());
-    }
-
-    @Test
-    @DisplayName("Deve permitir estorno (REVERSAL) parcial de pagamento")
-    void shouldReversePayment() {
-        PayableEntity payable = PayableEntity.builder()
-                .id(1L)
-                .companyId(10L)
-                .collaboratorId(5L)
-                .originType(PayableOriginType.MANUAL)
-                .description("Despesa")
-                .amount(new BigDecimal("200.00"))
-                .pendingAmount(BigDecimal.ZERO)
-                .status(PayableStatus.PAID)
-                .build();
-
-        PayableTransactionEntity existingPayment = PayableTransactionEntity.builder()
-                .id(50L)
-                .payableId(1L)
-                .companyId(10L)
-                .transactionType(PayableTransactionType.PAYMENT)
-                .amountPaid(new BigDecimal("200.00"))
-                .paymentMethod(PaymentMethod.PIX)
-                .status(PayableTransactionStatus.ACTIVE)
-                .build();
-
-        PayableTransactionRequest reversalRequest = new PayableTransactionRequest(
-                new BigDecimal("50.00"), PaymentMethod.PIX, null, null, "Estorno parcial", PayableTransactionType.REVERSAL
-        );
-
-        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
-        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED)).thenReturn(List.of(existingPayment));
-        when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(payableTransactionRepository.save(any(PayableTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        PayableResponse response = payableService.payPayable(10L, 1L, reversalRequest);
-
-        assertEquals(PayableStatus.PARTIALLY_PAID, response.getStatus());
-        assertEquals(new BigDecimal("50.00"), response.getPendingAmount());
-        assertEquals(new BigDecimal("150.00"), response.getPaidAmount());
+        verify(commissionService).syncCommissionStatementAsPaid(eq(10L), eq(1L), any(LocalDateTime.class));
     }
 
     @Test
@@ -243,7 +185,7 @@ class PayableServiceTest {
 
         PayableResponse response = payableService.deletePayable(10L, 1L);
 
-        assertEquals(PayableStatus.CANCELED, response.getStatus());
+        assertEquals(PayableStatus.DELETED, response.getStatus());
         verify(payableTransactionRepository, never()).deleteAll(anyList());
         verify(payableTransactionRepository, never()).saveAll(anyList());
     }
@@ -274,7 +216,7 @@ class PayableServiceTest {
 
         PayableResponse response = payableService.deletePayable(10L, 1L);
 
-        assertEquals(PayableStatus.CANCELED, response.getStatus());
+        assertEquals(PayableStatus.DELETED, response.getStatus());
         assertEquals(PayableTransactionStatus.DELETED, tx.getStatus());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<PayableTransactionEntity>> captor = ArgumentCaptor.forClass(List.class);
