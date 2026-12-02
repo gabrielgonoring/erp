@@ -1,16 +1,20 @@
 package company.aura.erp.service;
 
+import company.aura.erp.dto.catalog.CatalogItemResponse;
+import company.aura.erp.dto.collaborator.CollaboratorResponse;
 import company.aura.erp.dto.commission.*;
 import company.aura.erp.dto.payable.PayableRequest;
 import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.*;
+import company.aura.erp.event.PayablePaidEvent;
 import company.aura.erp.mapper.CommissionEntryMapper;
 import company.aura.erp.mapper.CommissionStatementMapper;
 import company.aura.erp.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -33,10 +37,9 @@ public class CommissionService {
     private final CommissionRuleRepository commissionRuleRepository;
     private final CommissionStatementRepository commissionStatementRepository;
     private final CommissionEntryRepository commissionEntryRepository;
-    private final CollaboratorRepository collaboratorRepository;
-    private final CatalogItemRepository catalogItemRepository;
-    private final CatalogCategoryRepository catalogCategoryRepository;
-    private final PayableRepository payableRepository;
+    private final CollaboratorService collaboratorService;
+    private final CatalogItemService catalogItemService;
+    private final CatalogCategoryService categoryService;
     private final PayableService payableService;
 
     private static final List<CommissionEntryStatus> CANCELED_STATUS = List.of(CommissionEntryStatus.CANCELED, CommissionEntryStatus.DELETED);
@@ -104,8 +107,7 @@ public class CommissionService {
             Long companyId,
             Pageable pageable
     ) {
-        log.info("listEntries() - START - companyId={}, collaboratorId={}, statementId={}, statuses={}",
-                companyId, collaboratorId, statementId, statuses);
+        log.info("listEntries() - START - companyId={}, collaboratorId={}, statementId={}, statuses={}", companyId, collaboratorId, statementId, statuses);
 
         boolean hasDateRange = (startDate != null && endDate != null);
         boolean hasStartDateOnly = (startDate != null && endDate == null);
@@ -139,8 +141,7 @@ public class CommissionService {
 
     @Transactional(readOnly = true)
     public CommissionEntryResponse findEntryById(Long entryId, Long companyId) {
-        CommissionEntryEntity entry = commissionEntryRepository.findByIdAndCompanyId(entryId, companyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lançamento de comissão não encontrado com ID: " + entryId));
+        CommissionEntryEntity entry = findEntryByIdOrThrow(entryId, companyId);
         return CommissionEntryMapper.fromEntity(entry);
     }
 
@@ -148,16 +149,11 @@ public class CommissionService {
     public CommissionEntryResponse updateEntry(Long entryId, CommissionEntryUpdateRequest request, Long companyId) {
         log.info("updateEntry() - START - entryId={}, companyId={}", entryId, companyId);
 
-        CommissionEntryEntity entry = commissionEntryRepository.findByIdAndCompanyId(entryId, companyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lançamento de comissão não encontrado com ID: " + entryId));
+        CommissionEntryEntity entry = findEntryByIdOrThrow(entryId, companyId);
 
-        if (entry.getStatus() != CommissionEntryStatus.PENDING || entry.getStatementId() != null) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Somente lançamentos de comissão com status PENDING podem ser editados.");
-        }
+        validateEntryEditable(entry);
 
-        CollaboratorEntity collaborator = collaboratorRepository
-                .findByIdAndCompanyIdAndStatusNot(request.getCollaboratorId(), companyId, CollaboratorStatus.DELETED.name())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Colaborador não encontrado com ID: " + request.getCollaboratorId()));
+        CollaboratorResponse collaborator = findCollaborator(request.getCollaboratorId(), companyId);
 
         CommissionSourceType effectiveSourceType = request.getSourceType() != null ? request.getSourceType() : entry.getSourceType();
         Long effectiveSourceDocumentId = request.getSourceDocumentId() != null ? request.getSourceDocumentId() : entry.getSourceDocumentId();
@@ -172,8 +168,7 @@ public class CommissionService {
         if (request.getRuleId() != null) {
             commissionRuleRepository
                     .findByIdAndCompanyIdAndStatusNot(request.getRuleId(), companyId, CommissionRuleStatus.DELETED)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                            "Regra de comissão não encontrada com ID: " + request.getRuleId()));
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Regra de comissão não encontrada com ID: " + request.getRuleId()));
         }
 
         CommissionRuleSource resolvedRuleSource = request.getRuleSource() != null
@@ -204,31 +199,34 @@ public class CommissionService {
         CommissionEntryEntity saved = commissionEntryRepository.save(entry);
         CommissionEntryResponse response = CommissionEntryMapper.fromEntity(saved);
 
-        log.info("updateEntry() - END - entryId={}, companyId={}, commissionAmount={}",
-                entryId, companyId, response.getCommissionAmount());
+        log.info("updateEntry() - END - entryId={}, companyId={}, commissionAmount={}", entryId, companyId, response.getCommissionAmount());
         return response;
+    }
+
+    private CollaboratorResponse findCollaborator(Long collaboratorId, Long companyId) {
+        return collaboratorService.findById(collaboratorId, companyId);
+    }
+
+
+    private CommissionEntryEntity findEntryByIdOrThrow(Long entryId, Long companyId) {
+        return commissionEntryRepository.findByIdAndCompanyId(entryId, companyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lançamento de comissão não encontrado com ID: " + entryId));
     }
 
     private Long resolveCategoryId(CommissionEntryUpdateRequest request, Long companyId) {
         Long resolvedCategoryId = request.getCategoryId();
 
-        if (request.getCatalogItemId() != null) {
-
-            CatalogItemEntity catalogItem = catalogItemRepository
-                    .findByIdAndCompanyIdAndStatusNot(request.getCatalogItemId(), companyId, CatalogItemStatus.DELETED.name())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Item do catálogo não encontrado com ID: " + request.getCatalogItemId()));
-
-            if (resolvedCategoryId == null) {
-                resolvedCategoryId = catalogItem.getCategoryId();
-            }
+        if (resolvedCategoryId != null) {
+            categoryService.findById(resolvedCategoryId, companyId);
         }
 
-        if (resolvedCategoryId != null && catalogCategoryRepository != null) {
-            final Long categoryIdToValidate = resolvedCategoryId;
-            catalogCategoryRepository
-                    .findByIdAndCompanyIdAndStatusNot(categoryIdToValidate, companyId, CatalogCategoryStatus.DELETED)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                            "Categoria não encontrada com ID: " + categoryIdToValidate));
+        if (request.getCatalogItemId() != null) {
+
+            CatalogItemResponse catalogItem = getCatalogItem(request.getCatalogItemId(), companyId);
+
+            if (resolvedCategoryId == null) {
+                resolvedCategoryId = catalogItem.categoryId();
+            }
         }
 
         return resolvedCategoryId;
@@ -238,11 +236,10 @@ public class CommissionService {
     public void cancelEntry(Long entryId, Long companyId) {
         log.info("cancelEntry() - START - entryId={}, companyId={}", entryId, companyId);
 
-        CommissionEntryEntity entry = commissionEntryRepository.findByIdAndCompanyId(entryId, companyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lançamento de comissão não encontrado com ID: " + entryId));
+        CommissionEntryEntity entry = findEntryByIdOrThrow(entryId, companyId);
 
         if (entry.getStatus() != CommissionEntryStatus.PENDING) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "Somente lançamentos de comissão com status PENDING podem ser cancelados.");
         }
 
@@ -276,8 +273,7 @@ public class CommissionService {
                 .anyMatch(entry -> entry.getStatus() != CommissionEntryStatus.PENDING || entry.getStatementId() != null);
 
         if (hasNonPendingCommission) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não é possível excluir o pedido pois existem lançamentos de comissão que não estão pendentes.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível excluir o pedido pois existem lançamentos de comissão que não estão pendentes.");
         }
 
         if (!activeEntries.isEmpty()) {
@@ -291,19 +287,18 @@ public class CommissionService {
 
     @Transactional
     public CommissionStatementResponse createStatement(CommissionStatementCreateRequest request, Long companyId) {
-        log.info("createStatement() - START - companyId={}, collaboratorId={}, period={}..{}",
-                companyId, request.getCollaboratorId(), request.getPeriodStart(), request.getPeriodEnd());
+        log.info("createStatement() - START - companyId={}, collaboratorId={}, period={}..{}", companyId, request.getCollaboratorId(), request.getPeriodStart(), request.getPeriodEnd());
 
         if (request.getPeriodStart().isAfter(request.getPeriodEnd())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data inicial do período não pode ser posterior à data final.");
         }
 
-        CollaboratorEntity collaborator = findCollaborator(request, companyId);
+        CollaboratorResponse collaborator = findCollaborator(request.getCollaboratorId(), companyId);
 
         List<CommissionEntryEntity> selectedEntries = resolveEntriesToStatementCommission(request, companyId, collaborator);
 
         if (selectedEntries.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não há lançamentos de comissão pendentes para o colaborador e período informados.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não há lançamentos de comissão pendentes para o colaborador e período informados.");
         }
 
         BigDecimal totalSales = selectedEntries.stream()
@@ -345,7 +340,7 @@ public class CommissionService {
         return response;
     }
 
-    private List<CommissionEntryEntity> resolveEntriesToStatementCommission(CommissionStatementCreateRequest request, Long companyId, CollaboratorEntity collaborator) {
+    private List<CommissionEntryEntity> resolveEntriesToStatementCommission(CommissionStatementCreateRequest request, Long companyId, CollaboratorResponse collaborator) {
 
         if (request.getEntryIds() == null || request.getEntryIds().isEmpty()) {
 
@@ -370,19 +365,12 @@ public class CommissionService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O lançamento " + entry.getId() + " não pertence ao colaborador informado.");
             }
             if (entry.getStatus() != CommissionEntryStatus.PENDING || entry.getStatementId() != null) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "O lançamento " + entry.getId() + " não está disponível (PENDING) para fechamento.");
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "O lançamento " + entry.getId() + " não está disponível (PENDING) para fechamento.");
             }
         }
 
         return selectedEntries;
 
-    }
-
-    private CollaboratorEntity findCollaborator(CommissionStatementCreateRequest request, Long companyId) {
-        return collaboratorRepository
-                .findByIdAndCompanyIdAndStatusNot(request.getCollaboratorId(), companyId, CollaboratorStatus.DELETED.name())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Colaborador não encontrado com ID: " + request.getCollaboratorId()));
     }
 
     @Transactional(readOnly = true)
@@ -467,11 +455,11 @@ public class CommissionService {
 
     private void validateStatementToApprove(CommissionStatementEntity statement) {
         if (statement.getStatus() != CommissionStatementStatus.OPEN) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Somente fechamentos de comissão com status OPEN podem ser aprovados.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Somente fechamentos de comissão com status OPEN podem ser aprovados.");
         }
 
         if (statement.getTotalCommissionAmount() == null || statement.getTotalCommissionAmount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível aprovar um fechamento com valor de comissão zerado.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível aprovar um fechamento com valor de comissão zerado.");
         }
     }
 
@@ -495,33 +483,39 @@ public class CommissionService {
 
     private static void validateStatementToPay(CommissionStatementEntity statement) {
         if (statement.getStatus() == CommissionStatementStatus.CANCELED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível pagar um fechamento cancelado.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível pagar um fechamento cancelado.");
         }
         if (statement.getStatus() == CommissionStatementStatus.OPEN || statement.getPayableId() == null) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "O fechamento precisa ser aprovado antes do pagamento.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "O fechamento precisa ser aprovado antes do pagamento.");
         }
     }
 
-    public void syncCommissionStatementAsPaid(Long companyId, Long payableId, LocalDateTime paidAt) {
-        log.info("syncCommissionStatementAsPaid() - [START] - companyId: {}, payableId: {}", companyId, payableId);
+    @EventListener
+    @Transactional
+    public void syncCommissionStatementAsPaid(PayablePaidEvent event) {
+        if (event == null || event.originType() != PayableOriginType.COMMISSION_STATEMENT) {
+            return;
+        }
 
-        CommissionStatementEntity statement = commissionStatementRepository.findByPayableIdAndCompanyId(payableId, companyId)
+        log.info("syncCommissionStatementAsPaid() - [START] - companyId: {}, payableId: {}", event.companyId(), event.payableId());
+
+        CommissionStatementEntity statement = commissionStatementRepository.findByPayableIdAndCompanyId(event.payableId(), event.companyId())
                 .orElse(null);
 
         if (statement == null) {
             return;
         }
 
-        List<CommissionEntryEntity> entries = getEntriesByStatement(companyId, statement.getId());
+        List<CommissionEntryEntity> entries = getEntriesByStatement(event.companyId(), statement.getId());
 
         statement.setStatus(CommissionStatementStatus.PAID);
-        statement.setPaidAt(paidAt != null ? paidAt : LocalDateTime.now());
+        statement.setPaidAt(event.paidAt() != null ? event.paidAt() : LocalDateTime.now());
         commissionStatementRepository.save(statement);
 
         entries.forEach(entry -> entry.setStatus(CommissionEntryStatus.PAID));
         commissionEntryRepository.saveAll(entries);
 
-        log.info("syncCommissionStatementAsPaid() - [END] - companyId: {}, payableId: {}", companyId, payableId);
+        log.info("syncCommissionStatementAsPaid() - [END] - companyId: {}, payableId: {}", event.companyId(), event.payableId());
     }
 
     private List<CommissionEntryEntity> getEntriesByStatement(Long companyId, Long statementId) {
@@ -551,12 +545,10 @@ public class CommissionService {
 
     private void validateStatementForCancel(CommissionStatementEntity statement) {
         if (statement.getStatus() == CommissionStatementStatus.PAID) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não é possível cancelar um fechamento de comissão já pago.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível cancelar um fechamento de comissão já pago.");
         }
         if (statement.getStatus() == CommissionStatementStatus.CANCELED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "O fechamento de comissão já está cancelado.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "O fechamento de comissão já está cancelado.");
         }
     }
 
@@ -578,21 +570,9 @@ public class CommissionService {
     }
 
     private CommissionEntryEntity buildEntry(CommissionSourceItem item, List<CommissionRuleEntity> activeRules) {
-        CollaboratorEntity collaborator = collaboratorRepository.findByIdAndCompanyId(item.collaboratorId(), item.companyId())
-                .orElse(null);
+        CollaboratorResponse collaborator = findCollaborator(item.collaboratorId(), item.companyId());
 
-        if (collaborator == null) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Colaborador inválido");
-        }
-
-        Long categoryId = null;
-        if (item.catalogItemId() != null) {
-            CatalogItemEntity catalogItem = catalogItemRepository
-                    .findByIdAndCompanyId(item.catalogItemId(), item.companyId())
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.INTERNAL_SERVER_ERROR, "Item de catálogo inválido"));
-            categoryId = catalogItem.getCategoryId();
-        }
+        Long categoryId = getCategoryId(item);
 
         LocalDateTime occurredAt = item.occurredAt() != null ? item.occurredAt() : LocalDateTime.now();
         ResolvedCommissionRule commissionRule = resolveRule(item, categoryId, occurredAt.toLocalDate(), activeRules);
@@ -623,6 +603,20 @@ public class CommissionService {
                 .status(CommissionEntryStatus.PENDING)
                 .occurredAt(occurredAt)
                 .build();
+    }
+
+    private Long getCategoryId(CommissionSourceItem item) {
+        
+        if (item.catalogItemId() == null) {
+            return null;
+        }
+        
+        var catalogItem = getCatalogItem(item.catalogItemId(), item.companyId());
+        return catalogItem.categoryId();
+    }
+
+    private CatalogItemResponse getCatalogItem(Long itemId, Long companyId) {
+        return catalogItemService.findById(itemId, companyId);
     }
 
     private ResolvedCommissionRule resolveRule(
@@ -723,5 +717,11 @@ public class CommissionService {
     }
 
     private record ResolvedCommissionRule(Long ruleId, BigDecimal percentage, CommissionRuleSource source) {
+    }
+
+    private void validateEntryEditable(CommissionEntryEntity entry) {
+        if (entry.getStatus() != CommissionEntryStatus.PENDING || entry.getStatementId() != null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Somente lançamentos de comissão com status PENDING podem ser editados.");
+        }
     }
 }

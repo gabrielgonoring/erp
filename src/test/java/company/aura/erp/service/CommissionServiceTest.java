@@ -4,6 +4,7 @@ import company.aura.erp.dto.commission.*;
 import company.aura.erp.dto.payable.*;
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.*;
+import company.aura.erp.event.PayablePaidEvent;
 import company.aura.erp.repository.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -435,6 +436,60 @@ class CommissionServiceTest {
         );
         commissionService.payStatement(50L, payRequest, 10L);
         verify(payableService).payPayable(10L, 777L, payRequest);
+    }
+
+    @Test
+    @DisplayName("syncCommissionStatementAsPaid — Deve atualizar fechamento e lançamentos para PAID ao receber PayablePaidEvent de comissão")
+    void shouldSyncCommissionStatementAsPaidOnPayablePaidEvent() {
+        LocalDateTime paidAt = LocalDateTime.of(2026, 12, 2, 11, 30);
+        PayablePaidEvent event = new PayablePaidEvent(10L, 777L, PayableOriginType.COMMISSION_STATEMENT, 50L, paidAt);
+
+        CommissionStatementEntity statement = CommissionStatementEntity.builder()
+                .id(50L)
+                .companyId(10L)
+                .payableId(777L)
+                .status(CommissionStatementStatus.APPROVED)
+                .build();
+        CommissionEntryEntity entry = CommissionEntryEntity.builder()
+                .id(900L)
+                .companyId(10L)
+                .statementId(50L)
+                .status(CommissionEntryStatus.APPROVED)
+                .build();
+
+        when(commissionStatementRepository.findByPayableIdAndCompanyId(777L, 10L)).thenReturn(Optional.of(statement));
+        when(commissionEntryRepository.findByStatementIdAndCompanyIdOrderByOccurredAtDescIdDesc(50L, 10L))
+                .thenReturn(List.of(entry));
+
+        commissionService.syncCommissionStatementAsPaid(event);
+
+        assertEquals(CommissionStatementStatus.PAID, statement.getStatus());
+        assertEquals(paidAt, statement.getPaidAt());
+        assertEquals(CommissionEntryStatus.PAID, entry.getStatus());
+        verify(commissionStatementRepository).save(statement);
+        verify(commissionEntryRepository).saveAll(List.of(entry));
+    }
+
+    @Test
+    @DisplayName("syncCommissionStatementAsPaid — Deve ignorar evento quando origem não for COMMISSION_STATEMENT")
+    void shouldIgnorePayablePaidEventWhenOriginIsNotCommissionStatement() {
+        PayablePaidEvent event = new PayablePaidEvent(10L, 777L, PayableOriginType.MANUAL, null, LocalDateTime.now());
+
+        commissionService.syncCommissionStatementAsPaid(event);
+
+        verifyNoInteractions(commissionStatementRepository, commissionEntryRepository);
+    }
+
+    @Test
+    @DisplayName("syncCommissionStatementAsPaid — Não deve salvar nada quando fechamento não for encontrado")
+    void shouldDoNothingWhenStatementNotFoundForPayablePaidEvent() {
+        PayablePaidEvent event = new PayablePaidEvent(10L, 777L, PayableOriginType.COMMISSION_STATEMENT, 50L, LocalDateTime.now());
+        when(commissionStatementRepository.findByPayableIdAndCompanyId(777L, 10L)).thenReturn(Optional.empty());
+
+        commissionService.syncCommissionStatementAsPaid(event);
+
+        verify(commissionStatementRepository, never()).save(any());
+        verifyNoInteractions(commissionEntryRepository);
     }
 
     @Test

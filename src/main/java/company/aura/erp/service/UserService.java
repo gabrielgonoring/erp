@@ -181,4 +181,18 @@ public class UserService {
         log.info("findUserById() - END - userId={}, user: {}", userId, userResponse);
         return userResponse;
     }
+
+
+    @Transactional(readOnly = true)
+    public void validateUserActive(Long userId, Long companyId) {
+        log.info("validateUser() - START - userId={}, companyId={}", userId, companyId);
+
+        if (userId != null) {
+            userRepository.findByIdAndCompanyId(userId, companyId)
+                    .filter(u -> !UserStatus.DELETED.name().equalsIgnoreCase(u.getStatus()))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado com ID: " + userId));
+        }
+
+        log.info("validateUser() = END - userId={}", userId);
+    }
 }

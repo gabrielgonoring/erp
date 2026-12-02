@@ -6,6 +6,7 @@ import company.aura.erp.dto.payable.PayableSummaryResponse;
 import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.*;
+import company.aura.erp.event.PayablePaidEvent;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
 import company.aura.erp.repository.*;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -49,7 +51,7 @@ class PayableServiceTest {
     @Mock
     private CloudflareR2Service r2Service;
     @Mock
-    private CommissionService commissionService;
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @InjectMocks
     private PayableService payableService;
@@ -134,7 +136,7 @@ class PayableServiceTest {
     }
 
     @Test
-    @DisplayName("Deve registrar pagamento total e sincronizar fechamento de comissão")
+    @DisplayName("Deve registrar pagamento total e publicar evento PayablePaidEvent")
     void shouldPayCommissionPayableAndSyncStatement() {
         PayableEntity payable = PayableEntity.builder()
                 .id(1L)
@@ -165,7 +167,49 @@ class PayableServiceTest {
 
         assertEquals(PayableStatus.PAID, response.getStatus());
         assertEquals(BigDecimal.ZERO.setScale(2), response.getPendingAmount());
-        verify(commissionService).syncCommissionStatementAsPaid(eq(10L), eq(1L), any(LocalDateTime.class));
+
+        ArgumentCaptor<PayablePaidEvent> eventCaptor = ArgumentCaptor.forClass(PayablePaidEvent.class);
+        verify(applicationEventPublisher).publishEvent(eventCaptor.capture());
+        PayablePaidEvent event = eventCaptor.getValue();
+        assertEquals(10L, event.companyId());
+        assertEquals(1L, event.payableId());
+        assertEquals(PayableOriginType.COMMISSION_STATEMENT, event.originType());
+        assertEquals(20L, event.originId());
+        assertNotNull(event.paidAt());
+    }
+
+    @Test
+    @DisplayName("Não deve publicar evento PayablePaidEvent quando o pagamento for parcial")
+    void shouldNotPublishPayablePaidEventOnPartialPayment() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .collaboratorId(5L)
+                .originType(PayableOriginType.COMMISSION_STATEMENT)
+                .originId(20L)
+                .description("Comissão João")
+                .amount(new BigDecimal("200.00"))
+                .pendingAmount(new BigDecimal("200.00"))
+                .status(PayableStatus.PENDING)
+                .build();
+
+        PayableTransactionRequest txRequest = new PayableTransactionRequest(
+                new BigDecimal("100.00"), PaymentMethod.PIX, null, null, "Pgto parcial"
+        );
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED)).thenReturn(Collections.emptyList());
+        when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(payableTransactionRepository.save(any(PayableTransactionEntity.class))).thenAnswer(inv -> {
+            PayableTransactionEntity tx = inv.getArgument(0);
+            tx.setId(50L);
+            return tx;
+        });
+
+        PayableResponse response = payableService.payPayable(10L, 1L, txRequest);
+
+        assertEquals(PayableStatus.PARTIALLY_PAID, response.getStatus());
+        verify(applicationEventPublisher, never()).publishEvent(any());
     }
 
     @Test

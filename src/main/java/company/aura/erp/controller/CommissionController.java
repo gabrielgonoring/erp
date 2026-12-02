@@ -74,7 +74,7 @@ public class CommissionController {
         return ResponseEntity.ok(response);
     }
 
-    @DeleteMapping("/entries/{entryId}")
+    @PostMapping("/entries/{entryId}/cancel")
     public ResponseEntity<Void> cancelEntry(
             @PathVariable Long entryId,
             @AuthenticationPrincipal UserPrincipal userPrincipal
