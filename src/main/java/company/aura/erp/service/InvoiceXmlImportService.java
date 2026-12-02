@@ -220,7 +220,7 @@ public class InvoiceXmlImportService {
         if (existing.isPresent()) {
             CatalogItemResponse found = existing.get();
             registerInBatchCache(xmlItem, found, resolvedInBatch);
-            if (seenExistingIds.add(found.id())) {
+            if (seenExistingIds.add(found.getId())) {
                 existingItems.add(found);
             }
             return;
@@ -242,7 +242,7 @@ public class InvoiceXmlImportService {
             saved = catalogItemService.savePhysical(createRequest, companyId);
         }
         createdItems.add(saved);
-        seenExistingIds.add(saved.id());
+        seenExistingIds.add(saved.getId());
         registerInBatchCache(xmlItem, saved, resolvedInBatch);
     }
 

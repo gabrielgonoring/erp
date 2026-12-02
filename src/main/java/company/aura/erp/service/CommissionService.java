@@ -225,7 +225,7 @@ public class CommissionService {
             CatalogItemResponse catalogItem = getCatalogItem(request.getCatalogItemId(), companyId);
 
             if (resolvedCategoryId == null) {
-                resolvedCategoryId = catalogItem.categoryId();
+                resolvedCategoryId = catalogItem.getCategoryId();
             }
         }
 
@@ -612,7 +612,7 @@ public class CommissionService {
         }
         
         var catalogItem = getCatalogItem(item.catalogItemId(), item.companyId());
-        return catalogItem.categoryId();
+        return catalogItem.getCategoryId();
     }
 
     private CatalogItemResponse getCatalogItem(Long itemId, Long companyId) {

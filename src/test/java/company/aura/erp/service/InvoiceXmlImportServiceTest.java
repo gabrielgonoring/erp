@@ -198,8 +198,8 @@ class InvoiceXmlImportServiceTest {
         assertEquals(1, response.getCreatedCount());
         assertEquals(1, response.getExistingCount());
         assertEquals(1, response.getSkippedCount());
-        assertEquals(1001L, response.getCreatedItems().get(0).id());
-        assertEquals(1002L, response.getExistingItems().get(0).id());
+        assertEquals(1001L, response.getCreatedItems().get(0).getId());
+        assertEquals(1002L, response.getExistingItems().get(0).getId());
         assertEquals(3, response.getSkippedItems().get(0).getItemNumber());
 
         verify(catalogItemService, times(1)).savePhysical(any(CatalogPhysicalItemCreateRequest.class), eq(companyId));
@@ -248,22 +248,23 @@ class InvoiceXmlImportServiceTest {
         assertEquals(1, response.getTotalItemsInXml());
         assertEquals(1, response.getCreatedCount());
         assertEquals(0, response.getSkippedCount());
-        assertEquals(CatalogItemType.SERVICE, response.getCreatedItems().get(0).type());
+        assertEquals(CatalogItemType.SERVICE, response.getCreatedItems().get(0).getType());
 
         ArgumentCaptor<CatalogServiceItemCreateRequest> captor = ArgumentCaptor.forClass(CatalogServiceItemCreateRequest.class);
         verify(catalogItemService, times(1)).saveService(captor.capture(), eq(companyId));
         verify(catalogItemService, never()).savePhysical(any(), anyLong());
 
         CatalogServiceItemCreateRequest captured = captor.getValue();
-        assertEquals("SERV-INT-01", captured.internalCode());
-        assertEquals("Suporte técnico mensal", captured.description());
-        assertEquals(new BigDecimal("2000.00"), captured.unitPrice());
-        assertEquals("UN", captured.unitOfMeasure());
-        assertEquals("01.07", captured.lc116ServiceCode());
-        assertEquals("0107001", captured.cityTaxCode());
-        assertEquals(new BigDecimal("5.00"), captured.issRate());
-        assertTrue(captured.issWithheld());
-        assertEquals(9L, captured.categoryId());
+        assertEquals("SERV-INT-01", captured.getInternalCode());
+        assertEquals("Suporte técnico mensal", captured.getDescription());
+        assertEquals(new BigDecimal("2000.00"), captured.getUnitPrice());
+        assertEquals("UN", captured.getUnitOfMeasure());
+        assertNotNull(captured.getFiscalData());
+        assertEquals("01.07", captured.getFiscalData().getLc116ServiceCode());
+        assertEquals("0107001", captured.getFiscalData().getCityTaxCode());
+        assertEquals(new BigDecimal("5.00"), captured.getFiscalData().getIssRate());
+        assertTrue(captured.getFiscalData().getIssWithheld());
+        assertEquals(9L, captured.getCategoryId());
     }
 
     @Test

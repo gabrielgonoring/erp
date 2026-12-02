@@ -1,7 +1,13 @@
 package company.aura.erp.mapper;
 
-import company.aura.erp.dto.catalog.CatalogPhysicalItemCreateRequest;
-import company.aura.erp.dto.catalog.CatalogServiceItemCreateRequest;
+import company.aura.erp.dto.catalog.*;
+import company.aura.erp.entity.CatalogItemEntity;
+import company.aura.erp.entity.CatalogPhysicalItemEntity;
+import company.aura.erp.entity.CatalogServiceItemEntity;
+import company.aura.erp.enums.CatalogItemStatus;
+import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.CatalogPhysicalItemStatus;
+import company.aura.erp.enums.CatalogServiceItemStatus;
 import company.aura.erp.modules.invoice.domain.InvoiceItemData;
 import company.aura.erp.modules.invoice.domain.InvoiceItemTaxData;
 import org.apache.commons.lang3.StringUtils;
@@ -17,6 +23,201 @@ public class CatalogItemMapper {
     private static final String DEFAULT_SERVICE_UNIT = "UN";
     private static final BigDecimal MIN_UNIT_PRICE = new BigDecimal("0.01");
     private static final BigDecimal MAX_TAX_RATE = new BigDecimal("100.00");
+
+    public static CatalogItemEntity toEntity(CatalogPhysicalItemCreateRequest request, Long companyId) {
+        if (request == null) {
+            return null;
+        }
+
+        CatalogItemEntity item = CatalogItemEntity.builder()
+                .companyId(companyId)
+                .categoryId(request.getCategoryId())
+                .type(CatalogItemType.PHYSICAL)
+                .internalCode(request.getInternalCode())
+                .description(request.getDescription())
+                .unitPrice(request.getUnitPrice())
+                .unitOfMeasure(request.getUnitOfMeasure())
+                .status(CatalogItemStatus.ACTIVE.name())
+                .build();
+
+        if (request.getFiscalData() != null) {
+            applyPhysicalFiscalData(item, request.getFiscalData());
+        }
+
+        return item;
+    }
+
+    public static CatalogItemEntity toEntity(CatalogServiceItemCreateRequest request, Long companyId) {
+        if (request == null) {
+            return null;
+        }
+
+        CatalogItemEntity item = CatalogItemEntity.builder()
+                .companyId(companyId)
+                .categoryId(request.getCategoryId())
+                .type(CatalogItemType.SERVICE)
+                .internalCode(request.getInternalCode())
+                .description(request.getDescription())
+                .unitPrice(request.getUnitPrice())
+                .unitOfMeasure(request.getUnitOfMeasure())
+                .status(CatalogItemStatus.ACTIVE.name())
+                .build();
+
+        if (request.getFiscalData() != null) {
+            applyServiceFiscalData(item, request.getFiscalData());
+        }
+
+        return item;
+    }
+
+    public static void updatePhysicalEntity(CatalogItemEntity item, CatalogPhysicalItemUpdateRequest request) {
+        if (item == null || request == null) {
+            return;
+        }
+
+        item.setCategoryId(request.getCategoryId());
+        item.setInternalCode(request.getInternalCode());
+        item.setDescription(request.getDescription());
+        item.setUnitPrice(request.getUnitPrice());
+        item.setUnitOfMeasure(request.getUnitOfMeasure());
+
+        if (request.getFiscalData() != null) {
+            applyPhysicalFiscalData(item, request.getFiscalData());
+        }
+    }
+
+    public static void updateServiceEntity(CatalogItemEntity item, CatalogServiceItemUpdateRequest request) {
+        if (item == null || request == null) {
+            return;
+        }
+
+        item.setCategoryId(request.getCategoryId());
+        item.setInternalCode(request.getInternalCode());
+        item.setDescription(request.getDescription());
+        item.setUnitPrice(request.getUnitPrice());
+        item.setUnitOfMeasure(request.getUnitOfMeasure());
+
+        if (request.getFiscalData() != null) {
+            applyServiceFiscalData(item, request.getFiscalData());
+        }
+    }
+
+    private static void applyPhysicalFiscalData(CatalogItemEntity item, CatalogPhysicalItemRequest fiscalData) {
+        if (fiscalData == null) {
+            return;
+        }
+
+        CatalogPhysicalItemEntity physicalItem = item.getPhysicalItem();
+        if (physicalItem == null) {
+            physicalItem = CatalogPhysicalItemEntity.builder()
+                    .catalogItem(item)
+                    .status(CatalogPhysicalItemStatus.ACTIVE)
+                    .build();
+            item.setPhysicalItem(physicalItem);
+        }
+
+        physicalItem.setNcm(fiscalData.getNcm());
+        physicalItem.setDefaultCfop(fiscalData.getDefaultCfop());
+        physicalItem.setDefaultCsosn(fiscalData.getDefaultCsosn() != null && !fiscalData.getDefaultCsosn().isBlank()
+                ? fiscalData.getDefaultCsosn() : DEFAULT_CSOSN);
+        physicalItem.setGtinEan(fiscalData.getGtinEan() != null && !fiscalData.getGtinEan().isBlank()
+                ? fiscalData.getGtinEan() : NO_GTIN);
+        physicalItem.setCest(fiscalData.getCest());
+        physicalItem.setOrigin(fiscalData.getOrigin() != null ? fiscalData.getOrigin() : 0);
+        physicalItem.setDefaultIcmsCreditRate(fiscalData.getDefaultIcmsCreditRate() != null
+                ? fiscalData.getDefaultIcmsCreditRate() : BigDecimal.ZERO);
+        physicalItem.setIcmsRate(fiscalData.getIcmsRate());
+        physicalItem.setPisRate(fiscalData.getPisRate());
+        physicalItem.setCofinsRate(fiscalData.getCofinsRate());
+    }
+
+    private static void applyServiceFiscalData(CatalogItemEntity item, CatalogServiceItemRequest fiscalData) {
+        if (fiscalData == null) {
+            return;
+        }
+
+        CatalogServiceItemEntity serviceItem = item.getServiceItem();
+        if (serviceItem == null) {
+            serviceItem = CatalogServiceItemEntity.builder()
+                    .catalogItem(item)
+                    .status(CatalogServiceItemStatus.ACTIVE)
+                    .build();
+            item.setServiceItem(serviceItem);
+        }
+
+        serviceItem.setLc116ServiceCode(fiscalData.getLc116ServiceCode());
+        serviceItem.setCityTaxCode(fiscalData.getCityTaxCode());
+        serviceItem.setIssRate(fiscalData.getIssRate() != null ? fiscalData.getIssRate() : BigDecimal.ZERO);
+        serviceItem.setIssWithheld(Boolean.TRUE.equals(fiscalData.getIssWithheld()));
+    }
+
+    public static CatalogItemResponse toResponse(CatalogItemEntity entity) {
+        if (entity == null) {
+            return null;
+        }
+        return CatalogItemResponse.builder()
+                .id(entity.getId())
+                .companyId(entity.getCompanyId())
+                .categoryId(entity.getCategoryId())
+                .type(entity.getType())
+                .internalCode(entity.getInternalCode())
+                .status(entity.getStatus())
+                .description(entity.getDescription())
+                .unitPrice(entity.getUnitPrice())
+                .unitOfMeasure(entity.getUnitOfMeasure())
+                .physicalFiscalData(toPhysicalResponse(entity.getPhysicalItem()))
+                .serviceFiscalData(toServiceResponse(entity.getServiceItem()))
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
+    }
+
+    public static CatalogPhysicalItemResponse toPhysicalResponse(CatalogPhysicalItemEntity entity) {
+        if (entity == null) {
+            return null;
+        }
+        return CatalogPhysicalItemResponse.builder()
+                .catalogItemId(entity.getCatalogItemId())
+                .ncm(entity.getNcm())
+                .defaultCfop(entity.getDefaultCfop())
+                .defaultCsosn(entity.getDefaultCsosn())
+                .gtinEan(entity.getGtinEan())
+                .cest(entity.getCest())
+                .origin(entity.getOrigin())
+                .defaultIcmsCreditRate(entity.getDefaultIcmsCreditRate())
+                .icmsRate(entity.getIcmsRate())
+                .pisRate(entity.getPisRate())
+                .cofinsRate(entity.getCofinsRate())
+                .build();
+    }
+
+    public static CatalogServiceItemResponse toServiceResponse(CatalogServiceItemEntity entity) {
+        if (entity == null) {
+            return null;
+        }
+        return CatalogServiceItemResponse.builder()
+                .catalogItemId(entity.getCatalogItemId())
+                .lc116ServiceCode(entity.getLc116ServiceCode())
+                .cityTaxCode(entity.getCityTaxCode())
+                .issRate(entity.getIssRate())
+                .issWithheld(entity.getIssWithheld())
+                .build();
+    }
+
+    public static CatalogItemSummaryResponse toSummaryResponse(CatalogItemEntity entity) {
+        if (entity == null) {
+            return null;
+        }
+        return CatalogItemSummaryResponse.builder()
+                .id(entity.getId())
+                .categoryId(entity.getCategoryId())
+                .internalCode(entity.getInternalCode())
+                .name(entity.getDescription())
+                .type(entity.getType())
+                .description(entity.getDescription())
+                .unitPrice(entity.getUnitPrice())
+                .build();
+    }
 
     public static boolean isValidGtinEan(String gtinEan) {
         if (StringUtils.isBlank(gtinEan) || NO_GTIN.equalsIgnoreCase(gtinEan.trim())) {
@@ -123,23 +324,27 @@ public class CatalogItemMapper {
         BigDecimal pisRate = taxes != null ? normalizeRate(taxes.getPisRate(), null) : null;
         BigDecimal cofinsRate = taxes != null ? normalizeRate(taxes.getCofinsRate(), null) : null;
 
-        return new CatalogPhysicalItemCreateRequest(
-                internalCode,
-                description,
-                unitPrice,
-                unitOfMeasure,
-                ncm,
-                cfop,
-                csosn,
-                gtinEan,
-                cest,
-                origin,
-                defaultIcmsCreditRate,
-                icmsRate,
-                pisRate,
-                cofinsRate,
-                categoryId
-        );
+        CatalogPhysicalItemRequest fiscalData = CatalogPhysicalItemRequest.builder()
+                .ncm(ncm)
+                .defaultCfop(cfop)
+                .defaultCsosn(csosn)
+                .gtinEan(gtinEan)
+                .cest(cest)
+                .origin(origin)
+                .defaultIcmsCreditRate(defaultIcmsCreditRate)
+                .icmsRate(icmsRate)
+                .pisRate(pisRate)
+                .cofinsRate(cofinsRate)
+                .build();
+
+        return CatalogPhysicalItemCreateRequest.builder()
+                .internalCode(internalCode)
+                .description(description)
+                .unitPrice(unitPrice)
+                .unitOfMeasure(unitOfMeasure)
+                .categoryId(categoryId)
+                .fiscalData(fiscalData)
+                .build();
     }
 
     public static CatalogServiceItemCreateRequest toServiceCreateRequest(InvoiceItemData item, Long categoryId) {
@@ -158,17 +363,21 @@ public class CatalogItemMapper {
         BigDecimal issRate = normalizeRate(item.getIssRate(), BigDecimal.ZERO);
         Boolean issWithheld = Boolean.TRUE.equals(item.getIssWithheld());
 
-        return new CatalogServiceItemCreateRequest(
-                internalCode,
-                description,
-                unitPrice,
-                unitOfMeasure,
-                lc116ServiceCode,
-                cityTaxCode,
-                issRate,
-                issWithheld,
-                categoryId
-        );
+        CatalogServiceItemRequest fiscalData = CatalogServiceItemRequest.builder()
+                .lc116ServiceCode(lc116ServiceCode)
+                .cityTaxCode(cityTaxCode)
+                .issRate(issRate)
+                .issWithheld(issWithheld)
+                .build();
+
+        return CatalogServiceItemCreateRequest.builder()
+                .internalCode(internalCode)
+                .description(description)
+                .unitPrice(unitPrice)
+                .unitOfMeasure(unitOfMeasure)
+                .categoryId(categoryId)
+                .fiscalData(fiscalData)
+                .build();
     }
 
     private static BigDecimal resolveUnitPrice(InvoiceItemData item) {

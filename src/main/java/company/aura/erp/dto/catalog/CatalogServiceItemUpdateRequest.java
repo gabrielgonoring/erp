@@ -1,53 +1,48 @@
 package company.aura.erp.dto.catalog;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
-public record CatalogServiceItemUpdateRequest(
-        @Size(max = 50, message = "Código interno deve ter no máximo 50 caracteres.")
-        String internalCode,
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class CatalogServiceItemUpdateRequest {
 
-        @NotBlank(message = "Descrição/Nome do item é obrigatória.")
-        @Size(max = 255, message = "Descrição deve ter no máximo 255 caracteres.")
-        String description,
+    @Size(max = 50, message = "Código interno deve ter no máximo 50 caracteres.")
+    private String internalCode;
 
-        @NotNull(message = "Valor unitário é obrigatório.")
-        @DecimalMin(value = "0.01", message = "Valor unitário deve ser maior que zero.")
-        @Digits(integer = 10, fraction = 2, message = "Valor unitário deve ter no máximo 10 dígitos inteiros e 2 decimais.")
-        BigDecimal unitPrice,
+    @NotBlank(message = "Descrição/Nome do item é obrigatória.")
+    @Size(max = 255, message = "Descrição deve ter no máximo 255 caracteres.")
+    private String description;
 
-        @NotBlank(message = "Unidade de medida é obrigatória.")
-        @Size(max = 10, message = "Unidade de medida deve ter no máximo 10 caracteres.")
-        String unitOfMeasure,
+    @NotNull(message = "Valor unitário é obrigatório.")
+    @DecimalMin(value = "0.01", message = "Valor unitário deve ser maior que zero.")
+    @Digits(integer = 10, fraction = 2, message = "Valor unitário deve ter no máximo 10 dígitos inteiros e 2 decimais.")
+    private BigDecimal unitPrice;
 
-        @NotBlank(message = "Código de serviço LC 116 é obrigatório.")
-        @Size(max = 10, message = "Código de serviço LC 116 deve ter no máximo 10 caracteres.")
-        String lc116ServiceCode,
+    @NotBlank(message = "Unidade de medida é obrigatória.")
+    @Size(max = 10, message = "Unidade de medida deve ter no máximo 10 caracteres.")
+    private String unitOfMeasure;
 
-        @Size(max = 20, message = "Código de tributação municipal deve ter no máximo 20 caracteres.")
-        String cityTaxCode,
+    private Long categoryId;
 
-        @NotNull(message = "Alíquota de ISS é obrigatória.")
-        @DecimalMin(value = "0.00", message = "Alíquota de ISS não pode ser negativa.")
-        @DecimalMax(value = "100.00", message = "Alíquota de ISS não pode ultrapassar 100%.")
-        @Digits(integer = 3, fraction = 2, message = "Alíquota de ISS deve ter no máximo 3 dígitos inteiros e 2 decimais.")
-        BigDecimal issRate,
+    @Valid
+    private CatalogServiceItemRequest fiscalData;
 
-        Boolean issWithheld,
-
-        Long categoryId
-) {
     public CatalogServiceItemUpdateRequest(
             String internalCode,
             String description,
             BigDecimal unitPrice,
             String unitOfMeasure,
-            String lc116ServiceCode,
-            String cityTaxCode,
-            BigDecimal issRate,
-            Boolean issWithheld
+            CatalogServiceItemRequest fiscalData
     ) {
-        this(internalCode, description, unitPrice, unitOfMeasure, lc116ServiceCode, cityTaxCode, issRate, issWithheld, null);
+        this(internalCode, description, unitPrice, unitOfMeasure, null, fiscalData);
     }
 }

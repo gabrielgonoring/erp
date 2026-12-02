@@ -1,38 +1,27 @@
 package company.aura.erp.dto.catalog;
 
-import company.aura.erp.entity.CatalogPhysicalItemEntity;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
-public record CatalogPhysicalItemResponse(
-        Long catalogItemId,
-        String ncm,
-        String defaultCfop,
-        String defaultCsosn,
-        String gtinEan,
-        String cest,
-        Integer origin,
-        BigDecimal defaultIcmsCreditRate,
-        BigDecimal icmsRate,
-        BigDecimal pisRate,
-        BigDecimal cofinsRate
-) {
-    public static CatalogPhysicalItemResponse fromEntity(CatalogPhysicalItemEntity entity) {
-        if (entity == null) {
-            return null;
-        }
-        return new CatalogPhysicalItemResponse(
-                entity.getCatalogItemId(),
-                entity.getNcm(),
-                entity.getDefaultCfop(),
-                entity.getDefaultCsosn(),
-                entity.getGtinEan(),
-                entity.getCest(),
-                entity.getOrigin(),
-                entity.getDefaultIcmsCreditRate(),
-                entity.getIcmsRate(),
-                entity.getPisRate(),
-                entity.getCofinsRate()
-        );
-    }
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class CatalogPhysicalItemResponse {
+
+    private Long catalogItemId;
+    private String ncm;
+    private String defaultCfop;
+    private String defaultCsosn;
+    private String gtinEan;
+    private String cest;
+    private Integer origin;
+    private BigDecimal defaultIcmsCreditRate;
+    private BigDecimal icmsRate;
+    private BigDecimal pisRate;
+    private BigDecimal cofinsRate;
 }
