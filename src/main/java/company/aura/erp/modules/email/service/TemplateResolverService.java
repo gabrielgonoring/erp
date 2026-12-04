@@ -18,7 +18,6 @@ public class TemplateResolverService {
             case INSTALLMENT_NOTIFY -> getInstallmentMessage();
             case FORGOT_PASSWORD -> getChangePassWordMessage();
             case INVOICE_LINKED -> getInvoiceLinkedMessage();
-            case DEFAULT -> throw new NotificationException("Tipo de notificação inválida");
         };
     }
 
@@ -27,7 +26,6 @@ public class TemplateResolverService {
             case INSTALLMENT_NOTIFY -> getInstallmentEmailTemplate();
             case FORGOT_PASSWORD -> getChangePassEmailTemplate();
             case INVOICE_LINKED -> getInvoiceLinkedEmailTemplate();
-            case DEFAULT -> throw new NotificationException("Tipo de notificação inválida");
         };
     }
 
