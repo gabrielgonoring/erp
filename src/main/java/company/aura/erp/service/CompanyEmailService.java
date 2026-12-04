@@ -44,7 +44,7 @@ public class CompanyEmailService {
         }
 
         if (companyEmailConfigRepository.existsByCompanyIdAndNotificationType(companyId, request.notificationType().name())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo: " + request.notificationType());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo de email");
         }
 
         CompanyEmailConfigEntity entity = buildConfigEntity(request, companyId);
@@ -68,7 +68,7 @@ public class CompanyEmailService {
         CompanyEmailConfigEntity config = findConfig(id, companyId);
 
         if (companyEmailConfigRepository.existsByCompanyIdAndNotificationTypeAndIdNot(companyId, request.notificationType().name(), id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo: " + request.notificationType());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo informado");
         }
 
         config.setNotificationType(request.notificationType().name());

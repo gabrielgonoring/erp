@@ -4,6 +4,7 @@ import company.aura.erp.dto.payable.PayableRequest;
 import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.dto.payable.PayableSummaryResponse;
 import company.aura.erp.dto.payable.PayableTransactionRequest;
+import company.aura.erp.dto.payable.PayableUpdateRequest;
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.*;
 import company.aura.erp.event.PayablePaidEvent;
@@ -26,6 +27,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -136,6 +138,165 @@ class PayableServiceTest {
     }
 
     @Test
+    @DisplayName("updatePayable — Deve atualizar as informações da conta a pagar preservando valor e status")
+    void shouldUpdatePayableInformationWithoutChangingAmountAndStatus() {
+        BigDecimal originalAmount = new BigDecimal("250.00");
+        BigDecimal originalPendingAmount = new BigDecimal("150.00");
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .partnerId(5L)
+                .originType(PayableOriginType.MANUAL)
+                .description("Aluguel antigo")
+                .installmentNumber(1)
+                .dueDate(LocalDate.of(2026, 11, 10))
+                .amount(originalAmount)
+                .pendingAmount(originalPendingAmount)
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PayableStatus.PARTIALLY_PAID)
+                .notes("Obs antiga")
+                .build();
+
+        PayableUpdateRequest request = PayableUpdateRequest.builder()
+                .partnerId(8L)
+                .description("  Aluguel atualizado  ")
+                .installmentNumber(3)
+                .dueDate(LocalDate.of(2026, 12, 20))
+                .paymentMethod(PaymentMethod.BOLETO)
+                .notes("Obs atualizada")
+                .build();
+
+        PayableTransactionEntity tx = PayableTransactionEntity.builder()
+                .id(10L)
+                .payableId(1L)
+                .companyId(10L)
+                .transactionType(PayableTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("100.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .paidAt(LocalDateTime.now())
+                .status(PayableTransactionStatus.ACTIVE)
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(8L, 10L, PartnerStatus.DELETED.name()))
+                .thenReturn(Optional.of(PartnerEntity.builder().id(8L).companyId(10L).build()));
+        when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED))
+                .thenReturn(List.of(tx));
+
+        PayableResponse response = payableService.updatePayable(10L, 1L, request);
+
+        assertNotNull(response);
+        assertEquals(8L, response.getPartnerId());
+        assertNull(response.getCollaboratorId());
+        assertEquals("Aluguel atualizado", response.getDescription());
+        assertEquals(3, response.getInstallmentNumber());
+        assertEquals(LocalDate.of(2026, 12, 20), response.getDueDate());
+        assertEquals(PaymentMethod.BOLETO, response.getPaymentMethod());
+        assertEquals("Obs atualizada", response.getNotes());
+        assertEquals(originalAmount, response.getAmount());
+        assertEquals(originalPendingAmount, response.getPendingAmount());
+        assertEquals(PayableStatus.PARTIALLY_PAID, response.getStatus());
+        assertEquals(1, response.getTransactions().size());
+        verify(payableRepository).save(payable);
+    }
+
+    @Test
+    @DisplayName("updatePayable — Deve lançar NOT_FOUND quando conta a pagar não existir")
+    void shouldThrowNotFoundWhenPayableDoesNotExistOnUpdate() {
+        PayableUpdateRequest request = PayableUpdateRequest.builder()
+                .partnerId(5L)
+                .description("Teste")
+                .installmentNumber(1)
+                .dueDate(LocalDate.of(2026, 12, 1))
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(999L, 10L)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.updatePayable(10L, 999L, request));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updatePayable — Deve lançar UNPROCESSABLE_CONTENT quando conta a pagar estiver cancelada ou excluída")
+    void shouldThrowUnprocessableWhenUpdatingCanceledPayable() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.CANCELED)
+                .build();
+
+        PayableUpdateRequest request = PayableUpdateRequest.builder()
+                .partnerId(5L)
+                .description("Teste")
+                .installmentNumber(1)
+                .dueDate(LocalDate.of(2026, 12, 1))
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.updatePayable(10L, 1L, request));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updatePayable — Deve lançar BAD_REQUEST quando não informar parceiro nem colaborador")
+    void shouldThrowBadRequestWhenUpdatingPayableWithoutBeneficiary() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.PENDING)
+                .build();
+
+        PayableUpdateRequest request = PayableUpdateRequest.builder()
+                .description("Sem beneficiário")
+                .installmentNumber(1)
+                .dueDate(LocalDate.of(2026, 12, 1))
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.updatePayable(10L, 1L, request));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updatePayable — Deve lançar NOT_FOUND quando parceiro não existir ou estiver deletado")
+    void shouldThrowNotFoundWhenPartnerDoesNotExistOnPayableUpdate() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.PENDING)
+                .build();
+
+        PayableUpdateRequest request = PayableUpdateRequest.builder()
+                .partnerId(999L)
+                .description("Teste")
+                .installmentNumber(1)
+                .dueDate(LocalDate.of(2026, 12, 1))
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(999L, 10L, PartnerStatus.DELETED.name()))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.updatePayable(10L, 1L, request));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Deve registrar pagamento total e publicar evento PayablePaidEvent")
     void shouldPayCommissionPayableAndSyncStatement() {
         PayableEntity payable = PayableEntity.builder()
@@ -213,8 +374,208 @@ class PayableServiceTest {
     }
 
     @Test
-    @DisplayName("Deve cancelar conta a pagar sem transações")
-    void shouldCancelPayable() {
+    @DisplayName("deletePayableTransaction — Deve marcar única transação como DELETED e voltar conta a pagar para PENDING")
+    void shouldDeleteOnlyPayableTransactionAndRevertToPending() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(BigDecimal.ZERO)
+                .status(PayableStatus.PAID)
+                .build();
+
+        PayableTransactionEntity tx = PayableTransactionEntity.builder()
+                .id(20L)
+                .payableId(1L)
+                .companyId(10L)
+                .transactionType(PayableTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("100.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PayableTransactionStatus.ACTIVE)
+                .build();
+
+        when(payableTransactionRepository.findByIdAndCompanyIdAndStatusNot(20L, 10L, PayableTransactionStatus.DELETED))
+                .thenReturn(Optional.of(tx));
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(payableTransactionRepository.save(any(PayableTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED))
+                .thenReturn(Collections.emptyList());
+        when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PayableResponse response = payableService.deletePayableTransaction(10L, 20L);
+
+        assertEquals(PayableTransactionStatus.DELETED, tx.getStatus());
+        assertEquals(PayableStatus.PENDING, response.getStatus());
+        assertEquals(0, new BigDecimal("100.00").compareTo(response.getPendingAmount()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(response.getPaidAmount()));
+        assertTrue(response.getTransactions().isEmpty());
+        verify(payableTransactionRepository).save(tx);
+        verify(payableRepository).save(payable);
+    }
+
+    @Test
+    @DisplayName("deletePayableTransaction — Deve recalcular conta a pagar para PARTIALLY_PAID quando restarem outras transações")
+    void shouldDeleteOneOfMultiplePayableTransactionsAndSetPartiallyPaid() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(BigDecimal.ZERO)
+                .status(PayableStatus.PAID)
+                .build();
+
+        PayableTransactionEntity remainingTx = PayableTransactionEntity.builder()
+                .id(10L)
+                .payableId(1L)
+                .companyId(10L)
+                .transactionType(PayableTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("40.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PayableTransactionStatus.ACTIVE)
+                .build();
+
+        PayableTransactionEntity txToDelete = PayableTransactionEntity.builder()
+                .id(20L)
+                .payableId(1L)
+                .companyId(10L)
+                .transactionType(PayableTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("60.00"))
+                .paymentMethod(PaymentMethod.BOLETO)
+                .status(PayableTransactionStatus.ACTIVE)
+                .build();
+
+        when(payableTransactionRepository.findByIdAndCompanyIdAndStatusNot(20L, 10L, PayableTransactionStatus.DELETED))
+                .thenReturn(Optional.of(txToDelete));
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(payableTransactionRepository.save(any(PayableTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED))
+                .thenReturn(List.of(remainingTx));
+        when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PayableResponse response = payableService.deletePayableTransaction(10L, 20L);
+
+        assertEquals(PayableTransactionStatus.DELETED, txToDelete.getStatus());
+        assertEquals(PayableStatus.PARTIALLY_PAID, response.getStatus());
+        assertEquals(0, new BigDecimal("60.00").compareTo(response.getPendingAmount()));
+        assertEquals(0, new BigDecimal("40.00").compareTo(response.getPaidAmount()));
+        assertEquals(1, response.getTransactions().size());
+        assertEquals(10L, response.getTransactions().get(0).getId());
+    }
+
+    @Test
+    @DisplayName("deletePayableTransaction — Deve lançar NOT_FOUND quando transação não existir")
+    void shouldThrowNotFoundWhenDeletingMissingPayableTransaction() {
+        when(payableTransactionRepository.findByIdAndCompanyIdAndStatusNot(999L, 10L, PayableTransactionStatus.DELETED))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.deletePayableTransaction(10L, 999L));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(payableTransactionRepository, never()).save(any());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("deletePayableTransaction — Deve lançar UNPROCESSABLE_CONTENT quando conta a pagar estiver cancelada ou excluída")
+    void shouldThrowUnprocessableWhenDeletingTransactionOfCanceledPayable() {
+        PayableTransactionEntity tx = PayableTransactionEntity.builder()
+                .id(20L)
+                .payableId(1L)
+                .companyId(10L)
+                .status(PayableTransactionStatus.ACTIVE)
+                .build();
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.CANCELED)
+                .build();
+
+        when(payableTransactionRepository.findByIdAndCompanyIdAndStatusNot(20L, 10L, PayableTransactionStatus.DELETED))
+                .thenReturn(Optional.of(tx));
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.deletePayableTransaction(10L, 20L));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
+        verify(payableTransactionRepository, never()).save(any());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("cancelPayable — Deve cancelar conta a pagar não paga sem transações")
+    void shouldCancelUnpaidPayable() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.PENDING)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(new BigDecimal("100.00"))
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED))
+                .thenReturn(Collections.emptyList());
+        when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PayableResponse response = payableService.cancelPayable(10L, 1L);
+
+        assertEquals(PayableStatus.CANCELED, response.getStatus());
+        assertEquals(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), response.getPendingAmount());
+        verify(payableRepository).save(payable);
+    }
+
+    @Test
+    @DisplayName("cancelPayable — Deve lançar UNPROCESSABLE_CONTENT se conta a pagar já estiver paga")
+    void shouldThrow422WhenCancelingPaidPayable() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.PAID)
+                .pendingAmount(BigDecimal.ZERO)
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.cancelPayable(10L, 1L));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("cancelPayable — Deve lançar UNPROCESSABLE_CONTENT se conta a pagar possuir transações ativas")
+    void shouldThrow422WhenCancelingPayableWithTransactions() {
+        PayableEntity payable = PayableEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .status(PayableStatus.PENDING)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(new BigDecimal("100.00"))
+                .build();
+        PayableTransactionEntity tx = PayableTransactionEntity.builder()
+                .id(50L)
+                .payableId(1L)
+                .companyId(10L)
+                .status(PayableTransactionStatus.ACTIVE)
+                .build();
+
+        when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
+        when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED))
+                .thenReturn(List.of(tx));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> payableService.cancelPayable(10L, 1L));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
+        verify(payableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve excluir conta a pagar sem transações")
+    void shouldDeletePayableWithoutTransactions() {
         PayableEntity payable = PayableEntity.builder()
                 .id(1L)
                 .companyId(10L)
@@ -235,8 +596,8 @@ class PayableServiceTest {
     }
 
     @Test
-    @DisplayName("Deve cancelar conta a pagar marcando suas transações como DELETED em vez de apagar fisicamente")
-    void shouldCancelPayableMarkingTransactionsAsDeleted() {
+    @DisplayName("Deve excluir conta a pagar marcando suas transações como DELETED em vez de apagar fisicamente")
+    void shouldDeletePayableMarkingTransactionsAsDeleted() {
         PayableEntity payable = PayableEntity.builder()
                 .id(1L)
                 .companyId(10L)

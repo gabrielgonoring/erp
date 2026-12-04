@@ -357,8 +357,8 @@ class CommissionServiceTest {
     }
 
     @Test
-    @DisplayName("Deve criar fechamento, aprovar gerando conta a pagar e permitir pagamento")
-    void shouldCreateApproveAndPayStatement() {
+    @DisplayName("Deve criar fechamento e aprovar gerando conta a pagar")
+    void shouldCreateAndApproveStatement() {
         CollaboratorEntity collaborator = CollaboratorEntity.builder()
                 .id(5L)
                 .companyId(10L)
@@ -429,13 +429,6 @@ class CommissionServiceTest {
         assertEquals(CommissionStatementStatus.APPROVED, approved.getStatus());
         assertEquals(777L, approved.getPayableId());
         assertEquals(CommissionEntryStatus.APPROVED, entry.getStatus());
-
-        // Pay
-        PayableTransactionRequest payRequest = new PayableTransactionRequest(
-                new BigDecimal("30.00"), PaymentMethod.PIX, null, null, "Pgto"
-        );
-        commissionService.payStatement(50L, payRequest, 10L);
-        verify(payableService).payPayable(10L, 777L, payRequest);
     }
 
     @Test

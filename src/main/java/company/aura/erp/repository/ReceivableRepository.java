@@ -73,6 +73,7 @@ public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Lo
                 FROM ReceivableEntity r
                 LEFT JOIN PartnerEntity p ON r.partnerId = p.id
                 WHERE r.companyId = :companyId
+                  AND r.status <> company.aura.erp.enums.ReceivableStatus.DELETED
                   AND (:search IS NULL OR :search = '' OR
                        LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR
                        (p.document IS NOT NULL AND LOWER(p.document) LIKE LOWER(CONCAT('%', :search, '%'))))
@@ -87,6 +88,7 @@ public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Lo
                 FROM ReceivableEntity r
                 LEFT JOIN PartnerEntity p ON r.partnerId = p.id
                 WHERE r.companyId = :companyId
+                  AND r.status <> company.aura.erp.enums.ReceivableStatus.DELETED
                   AND (:search IS NULL OR :search = '' OR
                        LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR
                        (p.document IS NOT NULL AND LOWER(p.document) LIKE LOWER(CONCAT('%', :search, '%'))))

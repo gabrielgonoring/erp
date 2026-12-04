@@ -8,7 +8,6 @@ import lombok.NonNull;
 
 public record CompanyEmailCreateRequest(
         @NonNull
-        @Size(max = 60, message = "O tipo de notificação deve ter no máximo 60 caracteres.")
         NotificationType notificationType,
 
         @Email(message = "O e-mail do remetente é inválido.")

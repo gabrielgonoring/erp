@@ -5,7 +5,6 @@ import company.aura.erp.dto.collaborator.CollaboratorResponse;
 import company.aura.erp.dto.commission.*;
 import company.aura.erp.dto.payable.PayableRequest;
 import company.aura.erp.dto.payable.PayableResponse;
-import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.*;
 import company.aura.erp.event.PayablePaidEvent;
@@ -463,33 +462,6 @@ public class CommissionService {
         }
     }
 
-    @Transactional
-    public CommissionStatementResponse payStatement(Long statementId, PayableTransactionRequest request, Long companyId) {
-        log.info("payStatement() - START - statementId={}, companyId={}", statementId, companyId);
-
-        CommissionStatementEntity statement = findStatement(statementId, companyId);
-
-        validateStatementToPay(statement);
-
-        payableService.payPayable(companyId, statement.getPayableId(), request);
-
-        List<CommissionEntryEntity> entries = getEntriesByStatement(companyId, statementId);
-
-        CommissionStatementResponse response = CommissionStatementMapper.fromEntity(statement, entries);
-
-        log.info("payStatement() - END - statementId={}, status={}", statementId, response.getStatus());
-        return response;
-    }
-
-    private static void validateStatementToPay(CommissionStatementEntity statement) {
-        if (statement.getStatus() == CommissionStatementStatus.CANCELED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível pagar um fechamento cancelado.");
-        }
-        if (statement.getStatus() == CommissionStatementStatus.OPEN || statement.getPayableId() == null) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "O fechamento precisa ser aprovado antes do pagamento.");
-        }
-    }
-
     @EventListener
     @Transactional
     public void syncCommissionStatementAsPaid(PayablePaidEvent event) {
@@ -532,7 +504,7 @@ public class CommissionService {
         validateStatementForCancel(statement);
 
         if (statement.getPayableId() != null) {
-            payableService.deletePayable(companyId, statement.getPayableId());
+            payableService.cancelPayable(companyId, statement.getPayableId());
         }
 
         revertEntriesToPending(statementId, companyId);

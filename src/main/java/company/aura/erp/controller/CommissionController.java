@@ -1,7 +1,6 @@
 package company.aura.erp.controller;
 
 import company.aura.erp.dto.commission.*;
-import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.enums.CommissionEntryStatus;
 import company.aura.erp.enums.CommissionSourceType;
 import company.aura.erp.enums.CommissionStatementStatus;
@@ -129,16 +128,6 @@ public class CommissionController {
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
         CommissionStatementResponse response = commissionService.approveStatement(statementId, userPrincipal.getCompanyId());
-        return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/statements/{statementId}/pay")
-    public ResponseEntity<CommissionStatementResponse> payStatement(
-            @PathVariable Long statementId,
-            @RequestBody @Valid PayableTransactionRequest request,
-            @AuthenticationPrincipal UserPrincipal userPrincipal
-    ) {
-        CommissionStatementResponse response = commissionService.payStatement(statementId, request, userPrincipal.getCompanyId());
         return ResponseEntity.ok(response);
     }
 

@@ -16,6 +16,12 @@ public interface PayableTransactionRepository extends JpaRepository<PayableTrans
 
     List<PayableTransactionEntity> findByPayableIdAndStatusNot(Long payableId, PayableTransactionStatus status);
 
+    Optional<PayableTransactionEntity> findByIdAndCompanyIdAndStatusNot(
+            Long id,
+            Long companyId,
+            PayableTransactionStatus status
+    );
+
     Optional<PayableTransactionEntity> findByIdAndPayableIdAndCompanyId(Long id, Long payableId, Long companyId);
 
     Optional<PayableTransactionEntity> findByIdAndPayableIdAndCompanyIdAndStatusNot(

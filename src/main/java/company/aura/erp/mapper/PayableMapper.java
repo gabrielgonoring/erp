@@ -3,6 +3,7 @@ package company.aura.erp.mapper;
 import company.aura.erp.dto.payable.PayableRequest;
 import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.dto.payable.PayableTransactionResponse;
+import company.aura.erp.dto.payable.PayableUpdateRequest;
 import company.aura.erp.entity.PayableEntity;
 import company.aura.erp.entity.PayableTransactionEntity;
 import company.aura.erp.enums.PayableOriginType;
@@ -15,6 +16,19 @@ import java.util.Collections;
 import java.util.List;
 
 public class PayableMapper {
+
+    public static void updateEntity(PayableEntity entity, PayableUpdateRequest request) {
+        if (entity == null || request == null) {
+            return;
+        }
+        entity.setPartnerId(request.getPartnerId());
+        entity.setCollaboratorId(request.getCollaboratorId());
+        entity.setDescription(request.getDescription() != null ? request.getDescription().trim() : null);
+        entity.setInstallmentNumber(request.getInstallmentNumber());
+        entity.setDueDate(request.getDueDate());
+        entity.setPaymentMethod(request.getPaymentMethod());
+        entity.setNotes(request.getNotes());
+    }
 
     public static PayableEntity toEntity(Long companyId, PayableRequest request) {
         boolean isPaid = Boolean.TRUE.equals(request.getPaid());

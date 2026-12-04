@@ -5,6 +5,7 @@ import company.aura.erp.dto.payable.PayableRequest;
 import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.dto.payable.PayableSummaryResponse;
 import company.aura.erp.dto.payable.PayableTransactionRequest;
+import company.aura.erp.dto.payable.PayableUpdateRequest;
 import company.aura.erp.enums.PayableOriginType;
 import company.aura.erp.enums.PayableStatus;
 import company.aura.erp.enums.PaymentMethod;
@@ -92,6 +93,48 @@ class PayableControllerTest {
     }
 
     @Test
+    @DisplayName("PUT /api/payables/{payableId} — Deve editar conta a pagar e retornar HTTP 200")
+    void shouldUpdatePayable() {
+        PayableUpdateRequest request = PayableUpdateRequest.builder()
+                .partnerId(6L)
+                .description("Fornecedor Atualizado")
+                .installmentNumber(2)
+                .dueDate(LocalDate.of(2026, 12, 20))
+                .paymentMethod(PaymentMethod.BOLETO)
+                .notes("Vencimento prorrogado")
+                .build();
+
+        PayableResponse expected = PayableResponse.builder()
+                .id(1L)
+                .companyId(10L)
+                .partnerId(6L)
+                .description("Fornecedor Atualizado")
+                .installmentNumber(2)
+                .dueDate(LocalDate.of(2026, 12, 20))
+                .paymentMethod(PaymentMethod.BOLETO)
+                .notes("Vencimento prorrogado")
+                .status(PayableStatus.PENDING)
+                .build();
+
+        when(payableService.updatePayable(10L, 1L, request)).thenReturn(expected);
+
+        ResponseEntity<PayableResponse> response = payableController.updatePayable(1L, request, userPrincipal);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(payableService).updatePayable(10L, 1L, request);
+    }
+
+    @Test
+    @DisplayName("DELETE /api/payables/transactions/{transactionId} — Deve apagar transação e retornar HTTP 204")
+    void shouldDeletePayableTransaction() {
+        ResponseEntity<Void> response = payableController.deletePayableTransaction(20L, userPrincipal);
+
+        assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+        verify(payableService).deletePayableTransaction(10L, 20L);
+    }
+
+    @Test
     @DisplayName("POST /api/payables/{payableId}/pay — Deve registrar pagamento da conta a pagar")
     void shouldPayPayable() {
         PayableTransactionRequest request = new PayableTransactionRequest(
@@ -115,8 +158,17 @@ class PayableControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /api/payables/{payableId} — Deve cancelar conta a pagar e retornar HTTP 204")
+    @DisplayName("POST /api/payables/{payableId}/cancel — Deve cancelar conta a pagar e retornar HTTP 204")
     void shouldCancelPayable() {
+        ResponseEntity<Void> response = payableController.cancelPayable(1L, userPrincipal);
+
+        assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+        verify(payableService).cancelPayable(10L, 1L);
+    }
+
+    @Test
+    @DisplayName("DELETE /api/payables/{payableId} — Deve excluir conta a pagar e retornar HTTP 204")
+    void shouldDeletePayable() {
         ResponseEntity<Void> response = payableController.deletePayable(1L, userPrincipal);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
