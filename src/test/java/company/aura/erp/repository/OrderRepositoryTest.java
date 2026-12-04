@@ -10,6 +10,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
@@ -97,6 +99,88 @@ class OrderRepositoryTest {
         assertEquals("Cliente Alvo", result.get(1).getCustomerName());
         assertEquals("12345678901", result.get(1).getCustomerDocument());
         assertEquals(similarTwoDaysBeforeOpen.getId(), result.get(2).getId());
+    }
+
+    @Test
+    @DisplayName("searchSummarized — Não deve retornar pedidos com status DELETED na listagem")
+    void shouldExcludeDeletedOrdersFromSearchSummarized() {
+        Long companyId = 10L;
+        PartnerEntity partner = savePartner(companyId, "Cliente Listagem", "12345678901");
+
+        OrderEntity openOrder = saveOrder(
+                companyId, partner.getId(), OrderStatus.OPEN, new BigDecimal("100.00"),
+                LocalDateTime.of(2026, 11, 20, 10, 0), null
+        );
+        OrderEntity completedOrder = saveOrder(
+                companyId, partner.getId(), OrderStatus.COMPLETED, new BigDecimal("200.00"),
+                LocalDateTime.of(2026, 11, 21, 10, 0), LocalDateTime.of(2026, 11, 21, 12, 0)
+        );
+        saveOrder(
+                companyId, partner.getId(), OrderStatus.DELETED, new BigDecimal("300.00"),
+                LocalDateTime.of(2026, 11, 22, 10, 0), null
+        );
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<OrderSummaryResponse> defaultList = orderRepository.searchSummarized(
+                companyId,
+                null,
+                false,
+                false,
+                false,
+                null,
+                null,
+                false,
+                List.of(OrderStatus.OPEN),
+                PageRequest.of(0, 20)
+        );
+        assertEquals(2, defaultList.getTotalElements());
+        assertEquals(List.of(openOrder.getId(), completedOrder.getId()),
+                defaultList.getContent().stream().map(OrderSummaryResponse::getId).toList());
+
+        Page<OrderSummaryResponse> filteredWithDeleted = orderRepository.searchSummarized(
+                companyId,
+                null,
+                false,
+                false,
+                false,
+                null,
+                null,
+                true,
+                List.of(OrderStatus.OPEN, OrderStatus.DELETED),
+                PageRequest.of(0, 20)
+        );
+        assertEquals(1, filteredWithDeleted.getTotalElements());
+        assertEquals(openOrder.getId(), filteredWithDeleted.getContent().get(0).getId());
+
+        Page<OrderSummaryResponse> filteredOnlyDeleted = orderRepository.searchSummarized(
+                companyId,
+                null,
+                false,
+                false,
+                false,
+                null,
+                null,
+                true,
+                List.of(OrderStatus.DELETED),
+                PageRequest.of(0, 20)
+        );
+        assertEquals(0, filteredOnlyDeleted.getTotalElements());
+
+        Page<OrderSummaryResponse> searchDeleted = orderRepository.searchSummarized(
+                companyId,
+                "DELETED",
+                false,
+                false,
+                false,
+                null,
+                null,
+                false,
+                List.of(OrderStatus.OPEN),
+                PageRequest.of(0, 20)
+        );
+        assertEquals(0, searchDeleted.getTotalElements());
     }
 
     private PartnerEntity savePartner(Long companyId, String name, String document) {

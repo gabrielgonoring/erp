@@ -21,7 +21,7 @@ import java.util.Optional;
 @Repository
 public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Long> {
 
-    List<ReceivableEntity> findByOrderIdAndStatusNotIn(Long orderId, List<PayableStatus> status);
+    List<ReceivableEntity> findByOrderIdAndStatusNotIn(Long orderId, List<ReceivableStatus> status);
 
     List<ReceivableEntity> findByServiceOrderIdAndStatusNotIn(Long serviceOrderId,  List<PayableStatus> status);
 

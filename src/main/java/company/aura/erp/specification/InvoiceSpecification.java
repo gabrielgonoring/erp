@@ -2,6 +2,7 @@ package company.aura.erp.specification;
 
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
+import company.aura.erp.enums.InvoiceStatus;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -21,6 +22,8 @@ public class InvoiceSpecification {
     ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(cb.notEqual(cb.upper(root.get("status")), InvoiceStatus.DELETED.name()));
 
             if (companyId != null) {
                 predicates.add(cb.equal(root.get("companyId"), companyId));

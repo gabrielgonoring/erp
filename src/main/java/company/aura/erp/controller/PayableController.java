@@ -53,7 +53,7 @@ public class PayableController {
     }
 
     @DeleteMapping("/{payableId}")
-    public ResponseEntity<Void> cancelPayable(
+    public ResponseEntity<Void> deletePayable(
             @PathVariable Long payableId,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {

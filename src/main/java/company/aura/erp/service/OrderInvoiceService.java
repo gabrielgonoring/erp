@@ -6,6 +6,7 @@ import company.aura.erp.dto.order.OrderInvoiceResponse;
 import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderInvoiceEntity;
 import company.aura.erp.enums.InvoicePurpose;
+import company.aura.erp.enums.InvoiceStatus;
 import company.aura.erp.enums.OrderInvoiceStatus;
 import company.aura.erp.mapper.OrderInvoiceMapper;
 import company.aura.erp.repository.OrderInvoiceRepository;
@@ -31,6 +32,11 @@ public class OrderInvoiceService {
 
     public OrderInvoiceResponse linkInvoice(Long invoiceId, LinkOrderInvoice request, UserPrincipal currentUser, Long orderId) {
         log.info("linkInvoice() - START - orderId={}, invoiceId={}, companyId={}", orderId, invoiceId, currentUser.getCompanyId());
+
+        InvoiceResponse invoice = invoiceService.findById(invoiceId, currentUser.getCompanyId());
+        if (invoice != null && InvoiceStatus.DELETED.name().equalsIgnoreCase(invoice.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é permitido vincular uma nota fiscal com status DELETED.");
+        }
 
         if (orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, invoiceId, InvoicePurpose.UNSPECIFIED)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta nota fiscal já está vinculada a este pedido com a mesma finalidade.");
@@ -86,4 +92,7 @@ public class OrderInvoiceService {
         orderInvoiceRepository.deleteAll(orderInvoices);
     }
 
+    public boolean existsByInvoiceId(Long id) {
+        return orderInvoiceRepository.existsByInvoiceId(id);
+    }
 }

@@ -117,7 +117,7 @@ class PayableControllerTest {
     @Test
     @DisplayName("DELETE /api/payables/{payableId} — Deve cancelar conta a pagar e retornar HTTP 204")
     void shouldCancelPayable() {
-        ResponseEntity<Void> response = payableController.cancelPayable(1L, userPrincipal);
+        ResponseEntity<Void> response = payableController.deletePayable(1L, userPrincipal);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
         verify(payableService).deletePayable(10L, 1L);

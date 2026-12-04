@@ -49,7 +49,7 @@ public class ReceivedService {
 
     public List<ReceivableResponse> findReceivableResponses(Long orderId) {
         log.info("findReceivableResponses() - START - orderId={}", orderId);
-        List<ReceivableEntity> receivables = receivableRepository.findByOrderIdAndStatusNotIn(orderId, List.of(PayableStatus.DELETED));
+        List<ReceivableEntity> receivables = receivableRepository.findByOrderIdAndStatusNotIn(orderId, List.of(ReceivableStatus.DELETED));
         List<ReceivableResponse> responses = receivables.stream()
                 .map(receivable -> ReceivableMapper.fromEntity(receivable, null))
                 .toList();
@@ -191,6 +191,52 @@ public class ReceivedService {
         return response;
     }
  
+    @Transactional
+    public ReceivableResponse deletePaymentTransaction(Long companyId, Long transactionId) {
+        log.info("deletePaymentTransaction() - START - companyId={}, transactionId={}", companyId, transactionId);
+
+        PaymentTransactionEntity transaction = paymentTransactionRepository
+                .findByIdAndCompanyId(transactionId, companyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transação de pagamento não encontrada"));
+
+        ReceivableEntity receivable = findReceivable(companyId, transaction.getReceivableId());
+
+        if (receivable.getStatus() == ReceivableStatus.DELETED || receivable.getStatus() == ReceivableStatus.CANCELED) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não é possível excluir o pagamento de um recebível cancelado ou excluído.");
+        }
+
+        transaction.setStatus(PaymentTransactionStatus.DELETED);
+        paymentTransactionRepository.save(transaction);
+
+        List<PaymentTransactionEntity> remainingTransactions = paymentTransactionRepository
+                .findByReceivableIdAndStatusNotIn(receivable.getId(), IGNORED_TRANSACTION_STATUSES)
+                .stream()
+                .filter(Objects::nonNull)
+                .filter(tx -> !IGNORED_TRANSACTION_STATUSES.contains(tx.getStatus()))
+                .toList();
+
+        BigDecimal totalAmount = receivable.getAmount() != null ? receivable.getAmount() : BigDecimal.ZERO;
+        BigDecimal totalPaid = retrieveCurrentPaymentAmount(remainingTransactions);
+        BigDecimal effectivePaid = totalPaid.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : totalPaid;
+
+        receivable.setStatus(getReceivableStatusAfterRecalculation(effectivePaid, totalAmount));
+        receivable.setPendingAmount(totalAmount.subtract(effectivePaid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+
+        ReceivableEntity savedReceivable = receivableRepository.save(receivable);
+        ReceivableResponse response = ReceivableMapper.fromEntity(savedReceivable, remainingTransactions);
+
+        log.info("deletePaymentTransaction() - END - companyId={}, transactionId={}, receivableId={}, status={}",
+                companyId, transactionId, savedReceivable.getId(), response != null ? response.getStatus() : null);
+        return response;
+    }
+
+    private ReceivableStatus getReceivableStatusAfterRecalculation(BigDecimal totalPaid, BigDecimal receivableAmount) {
+        if (totalPaid.compareTo(BigDecimal.ZERO) <= 0) {
+            return ReceivableStatus.PENDING;
+        }
+        return getReceivableStatusAfterPayment(totalPaid, receivableAmount);
+    }
+
     private PaymentTransactionEntity findPaymentTransaction(Long companyId, Long receivableId, Long transactionId) {
         return paymentTransactionRepository
                 .findByIdAndReceivableIdAndCompanyIdAndStatusNotIn(transactionId, receivableId, companyId, IGNORED_TRANSACTION_STATUSES)
@@ -302,7 +348,7 @@ public class ReceivedService {
     public void deleteOrderReceivablesAndTransactions(Long orderId, Long companyId) {
         log.info("deleteOrderReceivablesAndTransactions() - START - orderId={}, companyId={}", orderId, companyId);
 
-        List<ReceivableEntity> receivables = receivableRepository.findByOrderIdAndStatusNotIn(orderId, List.of(PayableStatus.DELETED));
+        List<ReceivableEntity> receivables = receivableRepository.findByOrderIdAndStatusNotIn(orderId, List.of(ReceivableStatus.DELETED));
 
         for (ReceivableEntity receivable : receivables) {
  

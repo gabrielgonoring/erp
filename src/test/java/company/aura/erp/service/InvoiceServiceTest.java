@@ -7,6 +7,7 @@ import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.EnvironmentType;
+import company.aura.erp.enums.InvoiceStatus;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.PersonType;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
@@ -710,6 +711,51 @@ class InvoiceServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
         assertTrue(ex.getReason().contains("Arquivo XML não encontrado"));
+    }
+
+    @Test
+    @DisplayName("Deve lançar UNPROCESSABLE_CONTENT ao excluir nota fiscal vinculada a um pedido")
+    void deleteInvoiceLinkedToOrderThrowsUnprocessableContent() {
+        InvoiceEntity invoice = InvoiceEntity.builder()
+                .id(1L)
+                .companyId(companyId)
+                .status("AUTHORIZED")
+                .xmlUrl("https://r2.aura.company/invoices/10/xml/nota.xml")
+                .pdfUrl("https://r2.aura.company/invoices/10/pdf/danfe.pdf")
+                .build();
+
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.isLinkedToOrder(1L)).thenReturn(true);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                invoiceService.deleteInvoice(1L, userPrincipal)
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
+        verify(r2Service, never()).deleteByUrl(anyString());
+        verify(invoiceRepository, never()).save(any(InvoiceEntity.class));
+    }
+
+    @Test
+    @DisplayName("Deve marcar nota como DELETED e remover XML e PDF do R2 quando não vinculada a pedido")
+    void deleteInvoiceSuccess() {
+        InvoiceEntity invoice = InvoiceEntity.builder()
+                .id(1L)
+                .companyId(companyId)
+                .status("AUTHORIZED")
+                .xmlUrl("https://r2.aura.company/invoices/10/xml/nota.xml")
+                .pdfUrl("https://r2.aura.company/invoices/10/pdf/danfe.pdf")
+                .build();
+
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.isLinkedToOrder(1L)).thenReturn(false);
+
+        invoiceService.deleteInvoice(1L, userPrincipal);
+
+        assertEquals(InvoiceStatus.DELETED.name(), invoice.getStatus());
+        verify(r2Service).deleteByUrl("https://r2.aura.company/invoices/10/xml/nota.xml");
+        verify(r2Service).deleteByUrl("https://r2.aura.company/invoices/10/pdf/danfe.pdf");
+        verify(invoiceRepository).save(invoice);
     }
 
     private ParsedInvoiceXml buildParsedXml(

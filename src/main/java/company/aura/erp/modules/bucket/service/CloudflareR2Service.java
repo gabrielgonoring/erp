@@ -371,6 +371,25 @@ public class CloudflareR2Service {
         }
     }
 
+    public void deleteByUrl(String url) {
+        log.info("deleteByUrl() - START - url={}", url);
+
+        try {
+
+            String key = extractKeyFromUrl(url);
+            DeleteObjectRequest request = DeleteObjectRequest.builder()
+                    .bucket(getBucketName())
+                    .key(key)
+                    .build();
+
+            s3Client.deleteObject(request);
+            log.info("deleteByUrl() - END - key={}", key);
+        } catch (S3Exception e) {
+            log.error("deleteByUrl() - ERROR - Error when deleting file from bucket - url: {}, error: {}", url, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Erro ao excluir arquivo", e);
+        }
+    }
+
     public void deleteMany(List<String> keys) {
         log.info("deleteMany() - START - totalKeys={}", keys != null ? keys.size() : 0);
         if (keys == null || keys.isEmpty()) {

@@ -6,6 +6,7 @@ import company.aura.erp.dto.partner.PartnerCreateRequest;
 import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
+import company.aura.erp.enums.InvoiceStatus;
 import company.aura.erp.mapper.InvoiceMapper;
 import company.aura.erp.mapper.PartnerMapper;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
@@ -20,6 +21,7 @@ import company.aura.erp.specification.InvoiceSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -76,7 +78,7 @@ public class InvoiceService {
     public LoadedInvoiceXml loadAndParseXml(Long invoiceId, Long companyId) {
         log.info("loadAndParseXml() - START - invoiceId={}, companyId={}", invoiceId, companyId);
 
-        InvoiceEntity invoice = findOwnedInvoice(invoiceId, companyId);
+        InvoiceEntity invoice = getInvoice(invoiceId, companyId);
         String xmlUrl = invoice.getXmlUrl();
         if (StringUtils.isBlank(xmlUrl)) {
             log.warn("loadAndParseXml() - WARN - XML URL absent for invoiceId={}, companyId={}", invoiceId, companyId);
@@ -96,7 +98,7 @@ public class InvoiceService {
     public String getPdfUrl(Long invoiceId, UserPrincipal currentUser) {
         log.info("getPdfUrl() - START - invoiceId={}, companyId={}", invoiceId, currentUser.getCompanyId());
 
-        InvoiceEntity invoice = findOwnedInvoice(invoiceId, currentUser.getCompanyId());
+        InvoiceEntity invoice = getInvoice(invoiceId, currentUser.getCompanyId());
 
         String pdfUrl = invoice.getPdfUrl();
         if (pdfUrl == null || pdfUrl.isBlank()) {
@@ -112,7 +114,7 @@ public class InvoiceService {
     public String getXmlUrl(Long invoiceId, UserPrincipal currentUser) {
         log.info("getXmlUrl() - START - invoiceId={}, companyId={}", invoiceId, currentUser.getCompanyId());
 
-        InvoiceEntity invoice = findOwnedInvoice(invoiceId, currentUser.getCompanyId());
+        InvoiceEntity invoice = getInvoice(invoiceId, currentUser.getCompanyId());
 
         String xmlUrl = invoice.getXmlUrl();
         if (xmlUrl == null || xmlUrl.isBlank()) {
@@ -128,13 +130,17 @@ public class InvoiceService {
     public InvoiceResponse findById(Long id, Long companyId) {
         log.info("findById() - START - id={}, companyId={}", id, companyId);
 
-        InvoiceEntity invoice = invoiceRepository.findByIdAndCompanyId(id, companyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nota fiscal não encontrada com ID: " + id));
+        InvoiceEntity invoice = getInvoice(id, companyId);
 
         InvoiceResponse response = InvoiceMapper.fromEntity(invoice);
 
         log.info("findById() - END - id={}, companyId={}", id, companyId);
         return response;
+    }
+
+    private InvoiceEntity getInvoice(Long id, Long companyId) {
+        return invoiceRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nota fiscal não encontrada com ID: " + id));
     }
 
     public Page<InvoiceResponse> list(
@@ -160,15 +166,6 @@ public class InvoiceService {
         return responses;
     }
 
-    private InvoiceEntity findOwnedInvoice(Long invoiceId, Long companyId) {
-        InvoiceEntity invoice = invoiceRepository.findById(invoiceId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nota fiscal não encontrada com ID: " + invoiceId));
-
-        if (!invoice.getCompanyId().equals(companyId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A nota fiscal informada não pertence à empresa do usuário logado.");
-        }
-        return invoice;
-    }
 
     private void validateExternalInvoiceInputs(MultipartFile xmlFile, MultipartFile danfePdf, UserPrincipal currentUser) {
         log.info("validateExternalInvoiceInputs() - START - companyId={}", currentUser != null ? currentUser.getCompanyId() : null);
@@ -326,13 +323,26 @@ public class InvoiceService {
         }
     }
 
-    private void deleteFileOnBucket(String xmlKey) {
-        try {
-            r2Service.delete(xmlKey);
-        } catch (Exception ex) {
-            log.warn("deleteFileOnBucket() - ERROR - Error when delete file in bucket - key: {}, error: {}", xmlKey, ex.getMessage());
+    @Transactional
+    public void deleteInvoice(Long id, UserPrincipal userPrincipal) {
+        log.info("deleteInvoice() - START - id={}, companyId={}", id, userPrincipal.getCompanyId());
+        InvoiceEntity invoice = getInvoice(id, userPrincipal.getCompanyId());
+
+        if (invoiceRepository.isLinkedToOrder(id)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é permitido apagar uma nota fiscal que esteja vinculada a um pedido");
         }
+
+        invoice.setStatus(InvoiceStatus.DELETED.name());
+
+        r2Service.deleteByUrl(invoice.getXmlUrl());
+        r2Service.deleteByUrl(invoice.getPdfUrl());
+
+        invoiceRepository.save(invoice);
+        log.info("deleteInvoice() - END - id={}, companyId={}", id, userPrincipal.getCompanyId());
     }
+
+
+
 
     public record LoadedInvoiceXml(InvoiceEntity invoice, ParsedInvoiceXml parsedXml) {
     }
@@ -361,4 +371,11 @@ public class InvoiceService {
         return r2Service.getFileUrl(fileKey);
     }
 
+    private void deleteFileOnBucket(String key) {
+        try {
+            r2Service.delete(key);
+        } catch (Exception ex) {
+            log.warn("deleteFileOnBucket() - ERROR - Error when delete file in bucket - key: {}, error: {}", key, ex.getMessage());
+        }
+    }
 }

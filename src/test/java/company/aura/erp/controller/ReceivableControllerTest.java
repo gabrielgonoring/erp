@@ -23,7 +23,6 @@ import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
@@ -131,44 +130,12 @@ class ReceivableControllerTest {
     }
 
     @Test
-    @DisplayName("PUT /api/receivables/{receivableId}/transactions/{transactionId} — Deve editar dados do pagamento e retornar HTTP 200")
-    void shouldUpdatePaymentTransaction() {
-        LocalDateTime paidAt = LocalDateTime.of(2026, 11, 25, 14, 30);
-        PaymentTransactionUpdateRequest request = PaymentTransactionUpdateRequest.builder()
-                .paymentMethod(PaymentMethod.CREDIT_CARD)
-                .paidAt(paidAt)
-                .cardBrand("VISA")
-                .nsuAuthorization("NSU-987")
-                .notes("Ajuste de bandeira e NSU")
-                .build();
+    @DisplayName("DELETE /api/receivables/transactions/{transactionId} — Deve apagar transação e retornar HTTP 204")
+    void shouldDeletePaymentTransaction() {
+        ResponseEntity<Void> response = receivableController.deletePaymentTransaction(20L, userPrincipal);
 
-        PaymentTransactionResponse txResponse = PaymentTransactionResponse.builder()
-                .id(20L)
-                .receivableId(1L)
-                .companyId(10L)
-                .amountPaid(BigDecimal.valueOf(50.00))
-                .paymentMethod(PaymentMethod.CREDIT_CARD)
-                .paidAt(paidAt)
-                .cardBrand("VISA")
-                .nsuAuthorization("NSU-987")
-                .notes("Ajuste de bandeira e NSU")
-                .build();
-
-        ReceivableResponse responseDto = ReceivableResponse.builder()
-                .id(1L)
-                .companyId(10L)
-                .amount(BigDecimal.valueOf(50.00))
-                .status(ReceivableStatus.PAID)
-                .transactions(List.of(txResponse))
-                .build();
-
-        when(receivedService.updatePaymentTransaction(10L, 1L, 20L, request)).thenReturn(responseDto);
-
-        ResponseEntity<ReceivableResponse> response = receivableController.updatePaymentTransaction(1L, 20L, request, userPrincipal);
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(responseDto, response.getBody());
-        verify(receivedService).updatePaymentTransaction(10L, 1L, 20L, request);
+        assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+        verify(receivedService).deletePaymentTransaction(10L, 20L);
     }
 
     @Test

@@ -24,4 +24,7 @@ public interface OrderInvoiceRepository extends JpaRepository<OrderInvoiceEntity
     void deleteByOrderId(Long orderId);
 
     void deleteByCompanyIdAndOrderIdAndInvoiceId(Long companyId, Long orderId, Long invoiceId);
+
+    boolean existsByInvoiceId(Long id);
+
 }

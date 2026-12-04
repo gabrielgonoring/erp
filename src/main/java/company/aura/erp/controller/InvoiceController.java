@@ -127,4 +127,12 @@ public class InvoiceController {
         return ResponseEntity.ok(new InvoiceUrlResponse(temporaryUrl));
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteInvoice(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        invoiceService.deleteInvoice(id, userPrincipal);
+        return ResponseEntity.accepted().build();
+    }
 }
