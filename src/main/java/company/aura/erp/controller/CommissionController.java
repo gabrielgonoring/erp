@@ -28,6 +28,15 @@ public class CommissionController {
 
     private final CommissionService commissionService;
 
+    @PostMapping("/entries")
+    public ResponseEntity<CommissionEntryResponse> createEntry(
+            @RequestBody @Valid CommissionEntryCreateRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        CommissionEntryResponse response = commissionService.createEntry(request, userPrincipal.getCompanyId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
     @GetMapping("/entries")
     public ResponseEntity<Page<CommissionEntryResponse>> listEntries(
             @RequestParam(required = false) String search,

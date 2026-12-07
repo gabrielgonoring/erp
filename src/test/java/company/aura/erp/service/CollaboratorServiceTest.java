@@ -2,12 +2,8 @@ package company.aura.erp.service;
 
 import company.aura.erp.dto.collaborator.*;
 import company.aura.erp.entity.CollaboratorEntity;
-import company.aura.erp.entity.CommissionEntryEntity;
-import company.aura.erp.entity.CommissionRuleEntity;
-import company.aura.erp.entity.OrderItemEntity;
-import company.aura.erp.entity.UserEntity;
-import company.aura.erp.enums.*;
-import company.aura.erp.repository.*;
+import company.aura.erp.enums.CollaboratorStatus;
+import company.aura.erp.repository.CollaboratorRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,11 +15,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,16 +34,7 @@ class CollaboratorServiceTest {
     private CollaboratorRepository collaboratorRepository;
 
     @Mock
-    private UserRepository userRepository;
-
-    @Mock
-    private OrderItemRepository orderItemRepository;
-
-    @Mock
-    private CommissionRuleRepository commissionRuleRepository;
-
-    @Mock
-    private CommissionEntryRepository commissionEntryRepository;
+    private UserService userService;
 
     @InjectMocks
     private CollaboratorService collaboratorService;
@@ -85,14 +70,7 @@ class CollaboratorServiceTest {
                 .jobTitle("Desenvolvedora")
                 .build();
 
-        UserEntity user = UserEntity.builder()
-                .id(100L)
-                .companyId(companyId)
-                .name("Maria User")
-                .status("ACTIVE")
-                .build();
-
-        when(userRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(user));
+        doNothing().when(userService).validateUserActive(100L, companyId);
         when(collaboratorRepository.save(any(CollaboratorEntity.class))).thenReturn(collaborator);
 
         CollaboratorResponse response = collaboratorService.create(request, companyId);
@@ -102,6 +80,7 @@ class CollaboratorServiceTest {
         assertEquals("Maria Silva", response.getName());
         assertEquals("ACTIVE", response.getStatus());
         assertEquals(100L, response.getUserId());
+        verify(userService).validateUserActive(100L, companyId);
         verify(collaboratorRepository).save(any(CollaboratorEntity.class));
     }
 
@@ -113,7 +92,8 @@ class CollaboratorServiceTest {
                 .userId(999L)
                 .build();
 
-        when(userRepository.findByIdAndCompanyId(999L, companyId)).thenReturn(Optional.empty());
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado com ID: 999"))
+                .when(userService).validateUserActive(999L, companyId);
 
         assertThrows(ResponseStatusException.class, () -> collaboratorService.create(request, companyId));
         verify(collaboratorRepository, never()).save(any());
@@ -130,15 +110,9 @@ class CollaboratorServiceTest {
                 .phone("11888887777")
                 .build();
 
-        UserEntity user = UserEntity.builder()
-                .id(100L)
-                .companyId(companyId)
-                .status("ACTIVE")
-                .build();
-
         when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(10L, companyId, CollaboratorStatus.DELETED.name()))
                 .thenReturn(Optional.of(collaborator));
-        when(userRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(user));
+        doNothing().when(userService).validateUserActive(100L, companyId);
         when(collaboratorRepository.save(any(CollaboratorEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         CollaboratorResponse response = collaboratorService.update(10L, request, companyId);
@@ -146,6 +120,7 @@ class CollaboratorServiceTest {
         assertNotNull(response);
         assertEquals("Maria Santos", response.getName());
         assertEquals("maria.santos@email.com", response.getEmail());
+        verify(userService).validateUserActive(100L, companyId);
         verify(collaboratorRepository).save(collaborator);
     }
 
@@ -209,57 +184,5 @@ class CollaboratorServiceTest {
         assertNotNull(response);
         assertEquals(10L, response.getId());
         assertEquals("Maria Silva", response.getName());
-    }
-
-    @Test
-    @DisplayName("Deve gerar relatório de itens vendidos usando regras e lançamentos de comissão")
-    void shouldGetSoldItemsReportUsingCommissionRulesAndEntries() {
-        OrderItemEntity item1 = OrderItemEntity.builder()
-                .id(101L)
-                .orderId(50L)
-                .description("Corte")
-                .quantity(new BigDecimal("1"))
-                .unitPrice(new BigDecimal("100.00"))
-                .totalPrice(new BigDecimal("100.00"))
-                .status(OrderItemStatus.ACTIVE)
-                .createdAt(LocalDateTime.of(2026, 11, 10, 10, 0))
-                .build();
-
-        CommissionRuleEntity collabDefaultRule = CommissionRuleEntity.builder()
-                .id(1L)
-                .companyId(companyId)
-                .collaboratorId(10L)
-                .commissionPercentage(new BigDecimal("10.00"))
-                .status(CommissionRuleStatus.ACTIVE)
-                .build();
-
-        CommissionEntryEntity entry = CommissionEntryEntity.builder()
-                .id(500L)
-                .companyId(companyId)
-                .sourceType(CommissionSourceType.ORDER_ITEM)
-                .sourceItemId(101L)
-                .commissionAmount(new BigDecimal("15.00"))
-                .status(CommissionEntryStatus.PENDING)
-                .build();
-
-        when(collaboratorRepository.findByIdAndCompanyId(10L, companyId)).thenReturn(Optional.of(collaborator));
-        when(orderItemRepository.findByCollaboratorAndCompanyAndCreatedAtBetween(
-                eq(10L), eq(companyId), eq(List.of(OrderStatus.COMPLETED)), any(), any()))
-                .thenReturn(List.of(item1));
-        when(commissionRuleRepository.findByCompanyIdAndStatus(companyId, CommissionRuleStatus.ACTIVE))
-                .thenReturn(List.of(collabDefaultRule));
-        when(commissionEntryRepository.findByCompanyIdAndSourceTypeAndSourceItemIdInAndStatusNot(
-                companyId, CommissionSourceType.ORDER_ITEM, List.of(101L), CommissionEntryStatus.CANCELED))
-                .thenReturn(List.of(entry));
-
-        CollaboratorCommissionReportResponse report = collaboratorService.getSoldItemsReport(
-                10L, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), companyId
-        );
-
-        assertEquals(new BigDecimal("100.00"), report.getHeader().getTotalSold());
-        assertEquals(new BigDecimal("15.00"), report.getHeader().getTotalCommission());
-        assertEquals(new BigDecimal("10.00"), report.getHeader().getCommissionPercentage());
-        assertEquals(1, report.getItems().size());
-        assertEquals(new BigDecimal("15.00"), report.getItems().getFirst().getCommissionAmount());
     }
 }

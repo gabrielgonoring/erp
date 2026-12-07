@@ -1,5 +1,7 @@
 package company.aura.erp.service;
 
+import company.aura.erp.dto.catalog.CatalogItemResponse;
+import company.aura.erp.dto.collaborator.CollaboratorResponse;
 import company.aura.erp.dto.commission.*;
 import company.aura.erp.dto.payable.*;
 import company.aura.erp.entity.*;
@@ -37,13 +39,11 @@ class CommissionServiceTest {
     @Mock
     private CommissionEntryRepository commissionEntryRepository;
     @Mock
-    private CollaboratorRepository collaboratorRepository;
+    private CollaboratorService collaboratorService;
     @Mock
-    private CatalogItemRepository catalogItemRepository;
+    private CatalogItemService catalogItemService;
     @Mock
-    private CatalogCategoryRepository catalogCategoryRepository;
-    @Mock
-    private PayableRepository payableRepository;
+    private CatalogCategoryService categoryService;
     @Mock
     private PayableService payableService;
 
@@ -69,16 +69,17 @@ class CommissionServiceTest {
                 .status(OrderItemStatus.ACTIVE)
                 .build();
 
-        CollaboratorEntity collaborator = CollaboratorEntity.builder()
+        CollaboratorResponse collaborator = CollaboratorResponse.builder()
                 .id(5L)
                 .companyId(10L)
                 .name("João")
                 .build();
 
-        CatalogItemEntity catalogItem = new CatalogItemEntity();
-        catalogItem.setId(77L);
-        catalogItem.setCompanyId(10L);
-        catalogItem.setCategoryId(3L);
+        CatalogItemResponse catalogItem = CatalogItemResponse.builder()
+                .id(77L)
+                .companyId(10L)
+                .categoryId(3L)
+                .build();
 
         CommissionRuleEntity companyDefaultRule = CommissionRuleEntity.builder()
                 .id(1L)
@@ -99,8 +100,8 @@ class CommissionServiceTest {
                 .thenReturn(List.of(companyDefaultRule, collabCategoryRule));
         when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemId(10L, CommissionSourceType.ORDER_ITEM, 500L))
                 .thenReturn(false);
-        when(collaboratorRepository.findByIdAndCompanyId(5L, 10L)).thenReturn(Optional.of(collaborator));
-        when(catalogItemRepository.findByIdAndCompanyId(77L, 10L)).thenReturn(Optional.of(catalogItem));
+        when(collaboratorService.findById(5L, 10L)).thenReturn(collaborator);
+        when(catalogItemService.findById(77L, 10L)).thenReturn(catalogItem);
         when(commissionEntryRepository.save(any(CommissionEntryEntity.class))).thenAnswer(inv -> {
             CommissionEntryEntity e = inv.getArgument(0);
             e.setId(900L);
@@ -136,7 +137,7 @@ class CommissionServiceTest {
                 .status(OrderItemStatus.ACTIVE)
                 .build();
 
-        CollaboratorEntity collaborator = CollaboratorEntity.builder()
+        CollaboratorResponse collaborator = CollaboratorResponse.builder()
                 .id(5L)
                 .companyId(10L)
                 .name("João")
@@ -146,7 +147,7 @@ class CommissionServiceTest {
                 .thenReturn(List.of());
         when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemId(10L, CommissionSourceType.ORDER_ITEM, 600L))
                 .thenReturn(false);
-        when(collaboratorRepository.findByIdAndCompanyId(5L, 10L)).thenReturn(Optional.of(collaborator));
+        when(collaboratorService.findById(5L, 10L)).thenReturn(collaborator);
 
         List<CommissionEntryResponse> result = commissionService.generateEntriesForOrder(order, List.of(item));
 
@@ -177,23 +178,17 @@ class CommissionServiceTest {
                 .occurredAt(LocalDateTime.of(2026, 11, 20, 14, 0))
                 .build();
 
-        CollaboratorEntity newCollaborator = CollaboratorEntity.builder()
+        CollaboratorResponse newCollaborator = CollaboratorResponse.builder()
                 .id(8L)
                 .companyId(10L)
                 .name("Maria")
                 .status(CollaboratorStatus.ACTIVE.name())
                 .build();
 
-        CatalogItemEntity newCatalogItem = new CatalogItemEntity();
-        newCatalogItem.setId(88L);
-        newCatalogItem.setCompanyId(10L);
-        newCatalogItem.setCategoryId(4L);
-
-        CatalogCategoryEntity category = CatalogCategoryEntity.builder()
-                .id(4L)
+        CatalogItemResponse newCatalogItem = CatalogItemResponse.builder()
+                .id(88L)
                 .companyId(10L)
-                .name("Estética")
-                .status(CatalogCategoryStatus.ACTIVE)
+                .categoryId(4L)
                 .build();
 
         CommissionRuleEntity rule = CommissionRuleEntity.builder()
@@ -220,14 +215,10 @@ class CommissionServiceTest {
                 .build();
 
         when(commissionEntryRepository.findByIdAndCompanyId(900L, 10L)).thenReturn(Optional.of(existing));
-        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(8L, 10L, CollaboratorStatus.DELETED.name()))
-                .thenReturn(Optional.of(newCollaborator));
+        when(collaboratorService.findById(8L, 10L)).thenReturn(newCollaborator);
         when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(
                 10L, CommissionSourceType.ORDER_ITEM, 501L, 900L)).thenReturn(false);
-        when(catalogItemRepository.findByIdAndCompanyIdAndStatusNot(88L, 10L, CatalogItemStatus.DELETED.name()))
-                .thenReturn(Optional.of(newCatalogItem));
-        when(catalogCategoryRepository.findByIdAndCompanyIdAndStatusNot(4L, 10L, CatalogCategoryStatus.DELETED))
-                .thenReturn(Optional.of(category));
+        when(catalogItemService.findById(88L, 10L)).thenReturn(newCatalogItem);
         when(commissionRuleRepository.findByIdAndCompanyIdAndStatusNot(2L, 10L, CommissionRuleStatus.DELETED))
                 .thenReturn(Optional.of(rule));
         when(commissionEntryRepository.save(any(CommissionEntryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -261,7 +252,7 @@ class CommissionServiceTest {
                 .sourceItemId(500L)
                 .status(CommissionEntryStatus.PENDING)
                 .build();
-        CollaboratorEntity collaborator = CollaboratorEntity.builder()
+        CollaboratorResponse collaborator = CollaboratorResponse.builder()
                 .id(5L)
                 .companyId(10L)
                 .name("João")
@@ -277,8 +268,7 @@ class CommissionServiceTest {
                 .build();
 
         when(commissionEntryRepository.findByIdAndCompanyId(900L, 10L)).thenReturn(Optional.of(existing));
-        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(5L, 10L, CollaboratorStatus.DELETED.name()))
-                .thenReturn(Optional.of(collaborator));
+        when(collaboratorService.findById(5L, 10L)).thenReturn(collaborator);
         when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(
                 10L, CommissionSourceType.ORDER_ITEM, 500L, 900L)).thenReturn(false);
         when(commissionEntryRepository.save(any(CommissionEntryEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -312,7 +302,7 @@ class CommissionServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> commissionService.updateEntry(900L, request, 10L));
 
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
         verify(commissionEntryRepository, never()).save(any());
     }
 
@@ -327,7 +317,7 @@ class CommissionServiceTest {
                 .sourceItemId(500L)
                 .status(CommissionEntryStatus.PENDING)
                 .build();
-        CollaboratorEntity collaborator = CollaboratorEntity.builder()
+        CollaboratorResponse collaborator = CollaboratorResponse.builder()
                 .id(5L)
                 .companyId(10L)
                 .name("João")
@@ -344,8 +334,7 @@ class CommissionServiceTest {
                 .build();
 
         when(commissionEntryRepository.findByIdAndCompanyId(900L, 10L)).thenReturn(Optional.of(existing));
-        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(5L, 10L, CollaboratorStatus.DELETED.name()))
-                .thenReturn(Optional.of(collaborator));
+        when(collaboratorService.findById(5L, 10L)).thenReturn(collaborator);
         when(commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(
                 10L, CommissionSourceType.ORDER_ITEM, 999L, 900L)).thenReturn(true);
 
@@ -359,7 +348,7 @@ class CommissionServiceTest {
     @Test
     @DisplayName("Deve criar fechamento e aprovar gerando conta a pagar")
     void shouldCreateAndApproveStatement() {
-        CollaboratorEntity collaborator = CollaboratorEntity.builder()
+        CollaboratorResponse collaborator = CollaboratorResponse.builder()
                 .id(5L)
                 .companyId(10L)
                 .name("João")
@@ -383,8 +372,7 @@ class CommissionServiceTest {
                 .dueDate(LocalDate.of(2026, 12, 5))
                 .build();
 
-        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(5L, 10L, CollaboratorStatus.DELETED.name()))
-                .thenReturn(Optional.of(collaborator));
+        when(collaboratorService.findById(5L, 10L)).thenReturn(collaborator);
         when(commissionEntryRepository.findByCompanyIdAndCollaboratorIdAndStatusAndStatementIdIsNullAndOccurredAtBetweenOrderByOccurredAtAscIdAsc(
                 eq(10L), eq(5L), eq(CommissionEntryStatus.PENDING), any(), any()))
                 .thenReturn(List.of(entry));
@@ -507,7 +495,7 @@ class CommissionServiceTest {
 
         commissionService.cancelStatement(50L, 10L);
 
-        verify(payableService).deletePayable(10L, 777L);
+        verify(payableService).cancelPayable(10L, 777L);
         assertNull(entry.getStatementId());
         assertEquals(CommissionEntryStatus.PENDING, entry.getStatus());
         assertEquals(CommissionStatementStatus.CANCELED, statement.getStatus());
@@ -526,7 +514,7 @@ class CommissionServiceTest {
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> commissionService.cancelEntry(900L, 10L));
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
     }
 
     @Test
@@ -610,7 +598,7 @@ class CommissionServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> commissionService.deleteEntriesForOrder(100L, 10L));
 
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
         assertEquals(CommissionEntryStatus.PENDING, pendingEntry.getStatus());
         verify(commissionEntryRepository, never()).saveAll(anyList());
     }

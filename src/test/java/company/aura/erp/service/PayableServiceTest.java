@@ -6,6 +6,7 @@ import company.aura.erp.dto.payable.PayableSummaryResponse;
 import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.dto.payable.PayableUpdateRequest;
 import company.aura.erp.entity.*;
+import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.enums.*;
 import company.aura.erp.event.PayablePaidEvent;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
@@ -47,9 +48,9 @@ class PayableServiceTest {
     @Mock
     private PayableTransactionRepository payableTransactionRepository;
     @Mock
-    private PartnerRepository partnerRepository;
+    private PartnerService partnerService;
     @Mock
-    private CollaboratorRepository collaboratorRepository;
+    private CollaboratorService collaboratorService;
     @Mock
     private CloudflareR2Service r2Service;
     @Mock
@@ -69,8 +70,8 @@ class PayableServiceTest {
                 .paid(false)
                 .build();
 
-        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(5L, 10L, PartnerStatus.DELETED.name()))
-                .thenReturn(Optional.of(PartnerEntity.builder().id(5L).companyId(10L).name("Imobiliária").build()));
+        when(partnerService.findActiveByIdAndCompanyId(5L, 10L))
+                .thenReturn(Optional.of(PartnerResponse.fromEntity(PartnerEntity.builder().id(5L).companyId(10L).name("Imobiliária").build())));
         when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> {
             PayableEntity entity = inv.getArgument(0);
             entity.setId(1L);
@@ -98,8 +99,8 @@ class PayableServiceTest {
                 .notes("Pago no ato")
                 .build();
 
-        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(5L, 10L, PartnerStatus.DELETED.name()))
-                .thenReturn(Optional.of(PartnerEntity.builder().id(5L).companyId(10L).name("Provedor").build()));
+        when(partnerService.findActiveByIdAndCompanyId(5L, 10L))
+                .thenReturn(Optional.of(PartnerResponse.fromEntity(PartnerEntity.builder().id(5L).companyId(10L).name("Provedor").build())));
         when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> {
             PayableEntity entity = inv.getArgument(0);
             entity.setId(2L);
@@ -178,8 +179,8 @@ class PayableServiceTest {
                 .build();
 
         when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
-        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(8L, 10L, PartnerStatus.DELETED.name()))
-                .thenReturn(Optional.of(PartnerEntity.builder().id(8L).companyId(10L).build()));
+        when(partnerService.findActiveByIdAndCompanyId(8L, 10L))
+                .thenReturn(Optional.of(PartnerResponse.fromEntity(PartnerEntity.builder().id(8L).companyId(10L).build())));
         when(payableRepository.save(any(PayableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(payableTransactionRepository.findByPayableIdAndStatusNot(1L, PayableTransactionStatus.DELETED))
                 .thenReturn(List.of(tx));
@@ -286,7 +287,7 @@ class PayableServiceTest {
                 .build();
 
         when(payableRepository.findByIdAndCompanyId(1L, 10L)).thenReturn(Optional.of(payable));
-        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(999L, 10L, PartnerStatus.DELETED.name()))
+        when(partnerService.findActiveByIdAndCompanyId(999L, 10L))
                 .thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,

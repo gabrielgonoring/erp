@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @DataJpaTest
 @ActiveProfiles("test")
@@ -77,6 +78,48 @@ class CommissionEntryRepositoryTest {
 
         assertEquals(1, filteringDeletedExplicitly.getTotalElements());
         assertEquals(pending.getId(), filteringDeletedExplicitly.getContent().get(0).getId());
+    }
+
+    @Test
+    @DisplayName("saveAndFlush — Deve permitir múltiplos lançamentos MANUAL sem sourceDocumentId e sourceItemId")
+    void shouldAllowMultipleManualEntriesWithNullSourceIds() {
+        Long companyId = 1L;
+        LocalDateTime occurredAt = LocalDateTime.of(2026, 11, 20, 10, 0);
+
+        CommissionEntryEntity first = commissionEntryRepository.saveAndFlush(
+                CommissionEntryEntity.builder()
+                        .companyId(companyId)
+                        .collaboratorId(10L)
+                        .collaboratorName("João")
+                        .sourceType(CommissionSourceType.MANUAL)
+                        .itemDescription("Bônus 1")
+                        .baseAmount(new BigDecimal("100.00"))
+                        .appliedPercentage(new BigDecimal("10.00"))
+                        .commissionAmount(new BigDecimal("10.00"))
+                        .ruleSource(CommissionRuleSource.MANUAL)
+                        .status(CommissionEntryStatus.PENDING)
+                        .occurredAt(occurredAt)
+                        .build()
+        );
+
+        CommissionEntryEntity second = commissionEntryRepository.saveAndFlush(
+                CommissionEntryEntity.builder()
+                        .companyId(companyId)
+                        .collaboratorId(10L)
+                        .collaboratorName("João")
+                        .sourceType(CommissionSourceType.MANUAL)
+                        .itemDescription("Bônus 2")
+                        .baseAmount(new BigDecimal("200.00"))
+                        .appliedPercentage(new BigDecimal("10.00"))
+                        .commissionAmount(new BigDecimal("20.00"))
+                        .ruleSource(CommissionRuleSource.MANUAL)
+                        .status(CommissionEntryStatus.PENDING)
+                        .occurredAt(occurredAt)
+                        .build()
+        );
+
+        assertNotNull(first.getId());
+        assertNotNull(second.getId());
     }
 
     private CommissionEntryEntity saveEntry(

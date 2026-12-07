@@ -2,6 +2,7 @@ package company.aura.erp.controller;
 
 import company.aura.erp.dto.commission.*;
 import company.aura.erp.enums.CommissionEntryStatus;
+import company.aura.erp.enums.CommissionRuleSource;
 import company.aura.erp.enums.CommissionSourceType;
 import company.aura.erp.enums.CommissionStatementStatus;
 import company.aura.erp.security.UserPrincipal;
@@ -50,6 +51,35 @@ class CommissionControllerTest {
                 .name("Admin")
                 .authorities(Collections.emptyList())
                 .build();
+    }
+
+    @Test
+    @DisplayName("POST /api/commissions/entries — Deve criar lançamento de comissão e retornar HTTP 201")
+    void shouldCreateEntry() {
+        CommissionEntryCreateRequest request = CommissionEntryCreateRequest.builder()
+                .collaboratorId(5L)
+                .sourceType(CommissionSourceType.MANUAL)
+                .itemDescription("Comissão manual")
+                .baseAmount(new BigDecimal("200.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .occurredAt(LocalDateTime.of(2026, 11, 20, 14, 0))
+                .build();
+        CommissionEntryResponse expected = CommissionEntryResponse.builder()
+                .id(1L)
+                .collaboratorId(5L)
+                .sourceType(CommissionSourceType.MANUAL)
+                .ruleSource(CommissionRuleSource.MANUAL)
+                .commissionAmount(new BigDecimal("20.00"))
+                .status(CommissionEntryStatus.PENDING)
+                .build();
+
+        when(commissionService.createEntry(request, 10L)).thenReturn(expected);
+
+        ResponseEntity<CommissionEntryResponse> response = commissionController.createEntry(request, userPrincipal);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(commissionService).createEntry(request, 10L);
     }
 
     @Test

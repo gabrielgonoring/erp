@@ -225,7 +225,7 @@ class EmailServiceTest {
         CompanyEmailConfigEntity config = CompanyEmailConfigEntity.builder()
                 .id(88L)
                 .companyId(22L)
-                .notificationType("DEFAULT")
+                .notificationType("INVOICE_LINKED")
                 .fromEmail("fiscal@empresa22.com.br")
                 .fromName("Fiscal Empresa 22")
                 .replyTo(null)
@@ -260,6 +260,10 @@ class EmailServiceTest {
         NotificationRequest request = new NotificationRequest();
         request.setReceiveEmail("financeiro@cliente.com");
 
+        Company company = new Company();
+        company.setId(10L);
+        request.setCompany(company);
+
         Customer customer = new Customer();
         customer.setName("Aura Sistemas");
         request.setCustomer(customer);
@@ -279,19 +283,33 @@ class EmailServiceTest {
 
         String textMessage = "Prezado ${customerName}, parcela ${installmentNumber} no valor de R$ ${amount} vence em ${installmentDueDate}. Pagamento: ${paymentMethod}";
 
+        CompanyEmailConfigEntity config = CompanyEmailConfigEntity.builder()
+                .id(77L)
+                .companyId(10L)
+                .notificationType("INSTALLMENT_NOTIFY")
+                .fromEmail("cobranca@empresa10.com.br")
+                .fromName("Financeiro Empresa 10")
+                .replyTo(null)
+                .status(CompanyEmailConfigStatus.ACTIVE)
+                .build();
+
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.INSTALLMENT_NOTIFY)).thenReturn(Optional.of(config));
         when(templateResolverService.getEmailTemplate(NotificationType.INSTALLMENT_NOTIFY)).thenReturn(emailTemplate);
         when(templateResolverService.getTextMessage(NotificationType.INSTALLMENT_NOTIFY)).thenReturn(textMessage);
-        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyList())).thenReturn("ses-msg-456");
+        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), isNull(), anyList())).thenReturn("ses-msg-456");
 
         emailService.sendNotification(NotificationType.INSTALLMENT_NOTIFY, request);
 
         verify(templateResolverService, times(1)).getEmailTemplate(NotificationType.INSTALLMENT_NOTIFY);
         verify(templateResolverService, times(1)).getTextMessage(NotificationType.INSTALLMENT_NOTIFY);
         verify(amazonSesService, times(1)).sendEmail(
+                eq("cobranca@empresa10.com.br"),
+                eq("Financeiro Empresa 10"),
                 eq("financeiro@cliente.com"),
                 eq("Parcela 1 - Vencimento 15/12/2026"),
                 eq("<p>Prezado Aura Sistemas, parcela 1 no valor de R$ 250,75 vence em 15/12/2026. Pagamento: BOLETO</p>"),
                 eq("Prezado Aura Sistemas, parcela 1 no valor de R$ 250,75 vence em 15/12/2026. Pagamento: BOLETO"),
+                isNull(),
                 eq(Collections.emptyList())
         );
     }
@@ -340,21 +358,53 @@ class EmailServiceTest {
                 .data("<xml/>".getBytes())
                 .build();
 
+        CompanyEmailConfigEntity config = CompanyEmailConfigEntity.builder()
+                .id(78L)
+                .companyId(10L)
+                .notificationType("INVOICE_LINKED")
+                .fromEmail("fiscal@empresa10.com.br")
+                .fromName("Fiscal Empresa 10")
+                .replyTo(null)
+                .status(CompanyEmailConfigStatus.ACTIVE)
+                .build();
+
         when(templateResolverService.getEmailTemplate(NotificationType.INVOICE_LINKED)).thenReturn(emailTemplate);
         when(templateResolverService.getTextMessage(NotificationType.INVOICE_LINKED)).thenReturn(textMessage);
         when(attachmentService.downloadAttachments(request.getAttachment())).thenReturn(List.of(pdfDownloaded, xmlDownloaded));
-        when(companyEmailService.resolveActiveConfig(10L, NotificationType.INVOICE_LINKED)).thenReturn(Optional.empty());
-        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyList())).thenReturn("ses-msg-inv-1");
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.INVOICE_LINKED)).thenReturn(Optional.of(config));
+        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), isNull(), anyList())).thenReturn("ses-msg-inv-1");
 
         emailService.sendNotification(NotificationType.INVOICE_LINKED, request);
 
         verify(amazonSesService, times(1)).sendEmail(
+                eq("fiscal@empresa10.com.br"),
+                eq("Fiscal Empresa 10"),
                 eq("fiscal@cliente.com"),
                 eq("Nota Fiscal Disponível - Pedido #100"),
                 eq("<p>Olá Cliente LTDA, Aura Sistemas vinculou NFE 9876 de R$ 1250,90</p>"),
                 eq("Olá Cliente LTDA, Aura Sistemas vinculou NFE 9876 de R$ 1250,90"),
+                isNull(),
                 eq(List.of(pdfDownloaded, xmlDownloaded))
         );
+    }
+
+    @Test
+    @DisplayName("Não deve enviar notificação não interna quando a empresa não possuir configuração ativa para o tipo")
+    void shouldSkipNonInternalNotificationWhenCompanyEmailConfigIsMissing() {
+        NotificationRequest request = new NotificationRequest();
+        request.setReceiveEmail("fiscal@cliente.com");
+
+        Company company = new Company();
+        company.setId(10L);
+        request.setCompany(company);
+
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.INVOICE_LINKED)).thenReturn(Optional.empty());
+
+        emailService.sendNotification(NotificationType.INVOICE_LINKED, request);
+
+        verifyNoInteractions(templateResolverService);
+        verifyNoInteractions(attachmentService);
+        verifyNoInteractions(amazonSesService);
     }
 
     @Test
@@ -362,6 +412,9 @@ class EmailServiceTest {
     void shouldDownloadAttachmentAndSendEmailSuccessfully() {
         NotificationRequest request = new NotificationRequest();
         request.setReceiveEmail("cliente@dominio.com");
+        Company company = new Company();
+        company.setId(10L);
+        request.setCompany(company);
 
         Attachment attachment = Attachment.builder()
                 .source(AttachmentSource.BUCKET)
@@ -374,6 +427,16 @@ class EmailServiceTest {
                 .html("<p>Segue seu boleto</p>")
                 .build();
 
+        CompanyEmailConfigEntity config = CompanyEmailConfigEntity.builder()
+                .id(77L)
+                .companyId(10L)
+                .notificationType("INSTALLMENT_NOTIFY")
+                .fromEmail("cobranca@empresa10.com.br")
+                .fromName("Financeiro Empresa 10")
+                .status(CompanyEmailConfigStatus.ACTIVE)
+                .build();
+
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.INSTALLMENT_NOTIFY)).thenReturn(Optional.of(config));
         when(templateResolverService.getEmailTemplate(NotificationType.INSTALLMENT_NOTIFY)).thenReturn(emailTemplate);
         when(templateResolverService.getTextMessage(NotificationType.INSTALLMENT_NOTIFY)).thenReturn("Segue seu boleto");
 
@@ -386,7 +449,7 @@ class EmailServiceTest {
 
         when(attachmentService.downloadAttachments(request.getAttachment()))
                 .thenReturn(List.of(downloadedAttachment));
-        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyList()))
+        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), isNull(), anyList()))
                 .thenReturn("ses-msg-att-123");
 
         emailService.sendNotification(NotificationType.INSTALLMENT_NOTIFY, request);
@@ -396,10 +459,13 @@ class EmailServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<DownloadedAttachment>> captor = ArgumentCaptor.forClass(List.class);
         verify(amazonSesService, times(1)).sendEmail(
+                eq("cobranca@empresa10.com.br"),
+                eq("Financeiro Empresa 10"),
                 eq("cliente@dominio.com"),
                 eq("Cobrança"),
                 eq("<p>Segue seu boleto</p>"),
                 eq("Segue seu boleto"),
+                isNull(),
                 captor.capture()
         );
 
@@ -416,6 +482,9 @@ class EmailServiceTest {
     void shouldSendEmailWithoutAttachmentWhenDownloadedAttachmentsIsEmpty() {
         NotificationRequest request = new NotificationRequest();
         request.setReceiveEmail("cliente@dominio.com");
+        Company company = new Company();
+        company.setId(10L);
+        request.setCompany(company);
 
         Attachment attachment = Attachment.builder()
                 .source(AttachmentSource.BUCKET)
@@ -428,19 +497,32 @@ class EmailServiceTest {
                 .html("<p>Segue seu boleto</p>")
                 .build();
 
+        CompanyEmailConfigEntity config = CompanyEmailConfigEntity.builder()
+                .id(77L)
+                .companyId(10L)
+                .notificationType("INSTALLMENT_NOTIFY")
+                .fromEmail("cobranca@empresa10.com.br")
+                .fromName("Financeiro Empresa 10")
+                .status(CompanyEmailConfigStatus.ACTIVE)
+                .build();
+
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.INSTALLMENT_NOTIFY)).thenReturn(Optional.of(config));
         when(templateResolverService.getEmailTemplate(NotificationType.INSTALLMENT_NOTIFY)).thenReturn(emailTemplate);
         when(templateResolverService.getTextMessage(NotificationType.INSTALLMENT_NOTIFY)).thenReturn("Segue seu boleto");
         when(attachmentService.downloadAttachments(request.getAttachment())).thenReturn(Collections.emptyList());
-        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyList())).thenReturn("ses-msg-fallback-456");
+        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), isNull(), anyList())).thenReturn("ses-msg-fallback-456");
 
         assertDoesNotThrow(() -> emailService.sendNotification(NotificationType.INSTALLMENT_NOTIFY, request));
 
         verify(attachmentService, times(1)).downloadAttachments(request.getAttachment());
         verify(amazonSesService, times(1)).sendEmail(
+                eq("cobranca@empresa10.com.br"),
+                eq("Financeiro Empresa 10"),
                 eq("cliente@dominio.com"),
                 eq("Cobrança"),
                 eq("<p>Segue seu boleto</p>"),
                 eq("Segue seu boleto"),
+                isNull(),
                 eq(Collections.emptyList())
         );
         verify(amazonSesService, never()).sendEmail(anyString(), anyString(), anyString(), anyString());
@@ -451,6 +533,9 @@ class EmailServiceTest {
     void shouldSendEmailWithoutAttachmentWhenDownloadedAttachmentsIsNull() {
         NotificationRequest request = new NotificationRequest();
         request.setReceiveEmail("cliente@dominio.com");
+        Company company = new Company();
+        company.setId(10L);
+        request.setCompany(company);
 
         Attachment attachment = Attachment.builder()
                 .source(AttachmentSource.BUCKET)
@@ -463,20 +548,33 @@ class EmailServiceTest {
                 .html("<p>Segue seu boleto</p>")
                 .build();
 
+        CompanyEmailConfigEntity config = CompanyEmailConfigEntity.builder()
+                .id(77L)
+                .companyId(10L)
+                .notificationType("INSTALLMENT_NOTIFY")
+                .fromEmail("cobranca@empresa10.com.br")
+                .fromName("Financeiro Empresa 10")
+                .status(CompanyEmailConfigStatus.ACTIVE)
+                .build();
+
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.INSTALLMENT_NOTIFY)).thenReturn(Optional.of(config));
         when(templateResolverService.getEmailTemplate(NotificationType.INSTALLMENT_NOTIFY)).thenReturn(emailTemplate);
         when(templateResolverService.getTextMessage(NotificationType.INSTALLMENT_NOTIFY)).thenReturn("Segue seu boleto");
         when(attachmentService.downloadAttachments(request.getAttachment())).thenReturn(null);
-        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), ArgumentMatchers.<List<DownloadedAttachment>>isNull()))
+        when(amazonSesService.sendEmail(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), isNull(), ArgumentMatchers.<List<DownloadedAttachment>>isNull()))
                 .thenReturn("ses-msg-vazio");
 
         emailService.sendNotification(NotificationType.INSTALLMENT_NOTIFY, request);
 
         verify(attachmentService, times(1)).downloadAttachments(request.getAttachment());
         verify(amazonSesService, times(1)).sendEmail(
+                eq("cobranca@empresa10.com.br"),
+                eq("Financeiro Empresa 10"),
                 eq("cliente@dominio.com"),
                 eq("Cobrança"),
                 eq("<p>Segue seu boleto</p>"),
                 eq("Segue seu boleto"),
+                isNull(),
                 ArgumentMatchers.<List<DownloadedAttachment>>isNull()
         );
         verify(amazonSesService, never()).sendEmail(anyString(), anyString(), anyString(), anyString());
@@ -496,9 +594,9 @@ class EmailServiceTest {
         );
 
         assertEquals("Template não encontrado", ex.getMessage());
+        verify(companyEmailService).resolveActiveConfig(null, NotificationType.FORGOT_PASSWORD);
         verifyNoInteractions(amazonSesService);
         verifyNoInteractions(attachmentService);
-        verifyNoInteractions(companyEmailService);
     }
 
     @Test

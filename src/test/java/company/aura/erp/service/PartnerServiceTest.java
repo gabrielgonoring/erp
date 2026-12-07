@@ -21,6 +21,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -289,5 +290,65 @@ class PartnerServiceTest {
         assertEquals(1, result.getTotalElements());
         verify(partnerRepository).findActiveSimplifiedByCompanyId(10L, null, true, null, pageable);
         verify(partnerRepository, never()).searchSimplified(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("ensureRole — Deve marcar isSupplier=true preservando isCustomer=true quando parceiro era apenas cliente")
+    void shouldEnsureSupplierRolePreservingCustomerRole() {
+        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(1L, 10L, PartnerStatus.DELETED.name()))
+                .thenReturn(Optional.of(activePartner));
+
+        partnerService.ensureRole(1L, 10L, false, true);
+
+        assertTrue(activePartner.getIsCustomer());
+        assertTrue(activePartner.getIsSupplier());
+        verify(partnerRepository).save(activePartner);
+    }
+
+    @Test
+    @DisplayName("ensureRole — Deve marcar isCustomer=true preservando isSupplier=true quando parceiro era apenas fornecedor")
+    void shouldEnsureCustomerRolePreservingSupplierRole() {
+        PartnerEntity supplierOnly = PartnerEntity.builder()
+                .id(2L)
+                .companyId(10L)
+                .name("Fornecedor SA")
+                .isCustomer(false)
+                .isSupplier(true)
+                .status(PartnerStatus.ACTIVE.name())
+                .build();
+
+        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(2L, 10L, PartnerStatus.DELETED.name()))
+                .thenReturn(Optional.of(supplierOnly));
+
+        partnerService.ensureRole(2L, 10L, true, false);
+
+        assertTrue(supplierOnly.getIsCustomer());
+        assertTrue(supplierOnly.getIsSupplier());
+        verify(partnerRepository).save(supplierOnly);
+    }
+
+    @Test
+    @DisplayName("ensureRole — Não deve salvar quando o parceiro já possuir o papel solicitado")
+    void shouldNotSaveWhenPartnerAlreadyHasRequestedRole() {
+        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(1L, 10L, PartnerStatus.DELETED.name()))
+                .thenReturn(Optional.of(activePartner));
+
+        partnerService.ensureRole(1L, 10L, true, false);
+
+        verify(partnerRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("ensureRole — Deve lançar NOT_FOUND quando parceiro não existir")
+    void shouldThrowNotFoundOnEnsureRoleWhenPartnerMissing() {
+        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(99L, 10L, PartnerStatus.DELETED.name()))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                partnerService.ensureRole(99L, 10L, false, true)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(partnerRepository, never()).save(any());
     }
 }

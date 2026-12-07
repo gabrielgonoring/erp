@@ -4,6 +4,7 @@ import company.aura.erp.dto.email.CompanyEmailCreateRequest;
 import company.aura.erp.dto.email.CompanyEmailResponse;
 import company.aura.erp.dto.email.CompanyEmailUpdateRequest;
 import company.aura.erp.enums.CompanyEmailConfigStatus;
+import company.aura.erp.modules.email.enumerate.NotificationType;
 import company.aura.erp.security.UserPrincipal;
 import company.aura.erp.service.CompanyEmailService;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +52,7 @@ class CompanyEmailControllerTest {
     @Test
     void shouldCreateCompanyEmailConfigAndReturnCreated() {
         CompanyEmailCreateRequest request = new CompanyEmailCreateRequest(
-                "DEFAULT",
+                NotificationType.INSTALLMENT_NOTIFY,
                 "contato@empresa.com",
                 "Empresa",
                 "resposta@empresa.com"
@@ -59,7 +60,7 @@ class CompanyEmailControllerTest {
         CompanyEmailResponse expected = CompanyEmailResponse.builder()
                 .id(1L)
                 .companyId(10L)
-                .notificationType("DEFAULT")
+                .notificationType("INSTALLMENT_NOTIFY")
                 .fromEmail("contato@empresa.com")
                 .fromName("Empresa")
                 .replyTo("resposta@empresa.com")
@@ -89,17 +90,17 @@ class CompanyEmailControllerTest {
                 .build();
         Page<CompanyEmailResponse> page = new PageImpl<>(List.of(item));
 
-        when(companyEmailService.list("fiscal", "INVOICE_LINKED", CompanyEmailConfigStatus.ACTIVE, 10L, pageable))
+        when(companyEmailService.list("fiscal", NotificationType.INVOICE_LINKED, CompanyEmailConfigStatus.ACTIVE, 10L, pageable))
                 .thenReturn(page);
 
         ResponseEntity<Page<CompanyEmailResponse>> response = companyEmailController.list(
-                "fiscal", "INVOICE_LINKED", CompanyEmailConfigStatus.ACTIVE, pageable, userPrincipal
+                "fiscal", NotificationType.INVOICE_LINKED, CompanyEmailConfigStatus.ACTIVE, pageable, userPrincipal
         );
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(1, response.getBody().getTotalElements());
-        verify(companyEmailService).list("fiscal", "INVOICE_LINKED", CompanyEmailConfigStatus.ACTIVE, 10L, pageable);
+        verify(companyEmailService).list("fiscal", NotificationType.INVOICE_LINKED, CompanyEmailConfigStatus.ACTIVE, 10L, pageable);
     }
 
     @Test
@@ -107,7 +108,7 @@ class CompanyEmailControllerTest {
         CompanyEmailResponse expected = CompanyEmailResponse.builder()
                 .id(5L)
                 .companyId(10L)
-                .notificationType("DEFAULT")
+                .notificationType("INSTALLMENT_NOTIFY")
                 .fromEmail("contato@empresa.com")
                 .fromName("Empresa")
                 .status(CompanyEmailConfigStatus.ACTIVE)
@@ -126,7 +127,7 @@ class CompanyEmailControllerTest {
     @Test
     void shouldUpdateCompanyEmailConfig() {
         CompanyEmailUpdateRequest request = new CompanyEmailUpdateRequest(
-                "FORGOT_PASSWORD",
+                NotificationType.INVOICE_LINKED,
                 "suporte@empresa.com",
                 "Suporte",
                 null
@@ -134,7 +135,7 @@ class CompanyEmailControllerTest {
         CompanyEmailResponse expected = CompanyEmailResponse.builder()
                 .id(5L)
                 .companyId(10L)
-                .notificationType("FORGOT_PASSWORD")
+                .notificationType("INVOICE_LINKED")
                 .fromEmail("suporte@empresa.com")
                 .fromName("Suporte")
                 .status(CompanyEmailConfigStatus.ACTIVE)
@@ -146,7 +147,7 @@ class CompanyEmailControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals("FORGOT_PASSWORD", response.getBody().getNotificationType());
+        assertEquals("INVOICE_LINKED", response.getBody().getNotificationType());
         verify(companyEmailService).update(5L, request, 10L);
     }
 

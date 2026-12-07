@@ -145,6 +145,63 @@ public class CommissionService {
     }
 
     @Transactional
+    public CommissionEntryResponse createEntry(CommissionEntryCreateRequest request, Long companyId) {
+        log.info("createEntry() - START - companyId={}, collaboratorId={}, sourceType={}",
+                companyId, request.getCollaboratorId(), request.getSourceType());
+
+        CollaboratorResponse collaborator = findCollaborator(request.getCollaboratorId(), companyId);
+
+        CommissionSourceType effectiveSourceType = request.getSourceType() != null
+                ? request.getSourceType()
+                : CommissionSourceType.MANUAL;
+
+        validateSourceFields(effectiveSourceType, request.getSourceDocumentId(), request.getSourceItemId());
+
+        if (request.getSourceItemId() != null
+                && commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemId(companyId, effectiveSourceType, request.getSourceItemId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe lançamento de comissão cadastrado para a origem informada.");
+        }
+
+        Long resolvedCategoryId = resolveCategoryId(request.getCategoryId(), request.getCatalogItemId(), companyId);
+
+        CommissionRuleEntity rule = findRuleIfPresent(request.getRuleId(), companyId);
+
+        CommissionRuleSource resolvedRuleSource = request.getRuleSource() != null
+                ? request.getRuleSource()
+                : (rule != null ? resolveRuleSource(rule) : CommissionRuleSource.MANUAL);
+
+        BigDecimal baseAmount = request.getBaseAmount().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal appliedPercentage = request.getAppliedPercentage().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal commissionAmount = calculateCommissionAmount(baseAmount, appliedPercentage, request.getCommissionAmount());
+
+        CommissionEntryEntity entry = CommissionEntryEntity.builder()
+                .companyId(companyId)
+                .collaboratorId(collaborator.getId())
+                .collaboratorName(collaborator.getName())
+                .sourceType(effectiveSourceType)
+                .sourceDocumentId(request.getSourceDocumentId())
+                .sourceItemId(request.getSourceItemId())
+                .catalogItemId(request.getCatalogItemId())
+                .categoryId(resolvedCategoryId)
+                .itemDescription(request.getItemDescription().trim())
+                .baseAmount(baseAmount)
+                .appliedPercentage(appliedPercentage)
+                .commissionAmount(commissionAmount)
+                .ruleId(request.getRuleId())
+                .ruleSource(resolvedRuleSource)
+                .status(CommissionEntryStatus.PENDING)
+                .occurredAt(request.getOccurredAt())
+                .build();
+
+        CommissionEntryEntity saved = commissionEntryRepository.save(entry);
+        CommissionEntryResponse response = CommissionEntryMapper.fromEntity(saved);
+
+        log.info("createEntry() - END - entryId={}, companyId={}, commissionAmount={}",
+                response.getId(), companyId, response.getCommissionAmount());
+        return response;
+    }
+
+    @Transactional
     public CommissionEntryResponse updateEntry(Long entryId, CommissionEntryUpdateRequest request, Long companyId) {
         log.info("updateEntry() - START - entryId={}, companyId={}", entryId, companyId);
 
@@ -158,17 +215,16 @@ public class CommissionService {
         Long effectiveSourceDocumentId = request.getSourceDocumentId() != null ? request.getSourceDocumentId() : entry.getSourceDocumentId();
         Long effectiveSourceItemId = request.getSourceItemId() != null ? request.getSourceItemId() : entry.getSourceItemId();
 
-        if (commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(companyId, effectiveSourceType, effectiveSourceItemId, entryId)) {
+        validateSourceFields(effectiveSourceType, effectiveSourceDocumentId, effectiveSourceItemId);
+
+        if (effectiveSourceItemId != null
+                && commissionEntryRepository.existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(companyId, effectiveSourceType, effectiveSourceItemId, entryId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe lançamento de comissão cadastrado para a origem informada.");
         }
 
-        Long resolvedCategoryId = resolveCategoryId(request, companyId);
+        Long resolvedCategoryId = resolveCategoryId(request.getCategoryId(), request.getCatalogItemId(), companyId);
 
-        if (request.getRuleId() != null) {
-            commissionRuleRepository
-                    .findByIdAndCompanyIdAndStatusNot(request.getRuleId(), companyId, CommissionRuleStatus.DELETED)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Regra de comissão não encontrada com ID: " + request.getRuleId()));
-        }
+        findRuleIfPresent(request.getRuleId(), companyId);
 
         CommissionRuleSource resolvedRuleSource = request.getRuleSource() != null
                 ? request.getRuleSource()
@@ -176,9 +232,7 @@ public class CommissionService {
 
         BigDecimal baseAmount = request.getBaseAmount().setScale(2, RoundingMode.HALF_UP);
         BigDecimal appliedPercentage = request.getAppliedPercentage().setScale(2, RoundingMode.HALF_UP);
-        BigDecimal commissionAmount = request.getCommissionAmount() != null
-                ? request.getCommissionAmount().setScale(2, RoundingMode.HALF_UP)
-                : baseAmount.multiply(appliedPercentage).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        BigDecimal commissionAmount = calculateCommissionAmount(baseAmount, appliedPercentage, request.getCommissionAmount());
 
         entry.setCollaboratorId(collaborator.getId());
         entry.setCollaboratorName(collaborator.getName());
@@ -206,22 +260,62 @@ public class CommissionService {
         return collaboratorService.findById(collaboratorId, companyId);
     }
 
-
     private CommissionEntryEntity findEntryByIdOrThrow(Long entryId, Long companyId) {
         return commissionEntryRepository.findByIdAndCompanyId(entryId, companyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lançamento de comissão não encontrado com ID: " + entryId));
     }
 
-    private Long resolveCategoryId(CommissionEntryUpdateRequest request, Long companyId) {
-        Long resolvedCategoryId = request.getCategoryId();
+    private void validateSourceFields(CommissionSourceType sourceType, Long sourceDocumentId, Long sourceItemId) {
+        if (sourceType != CommissionSourceType.MANUAL && (sourceDocumentId == null || sourceItemId == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Para a origem informada, os IDs do documento e do item de origem são obrigatórios.");
+        }
+    }
+
+    private CommissionRuleEntity findRuleIfPresent(Long ruleId, Long companyId) {
+        if (ruleId == null) {
+            return null;
+        }
+        return commissionRuleRepository
+                .findByIdAndCompanyIdAndStatusNot(ruleId, companyId, CommissionRuleStatus.DELETED)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Regra de comissão não encontrada com ID: " + ruleId));
+    }
+
+    private CommissionRuleSource resolveRuleSource(CommissionRuleEntity rule) {
+        if (rule.getCollaboratorId() != null && rule.getCatalogItemId() != null) {
+            return CommissionRuleSource.COLLABORATOR_ITEM;
+        }
+        if (rule.getCollaboratorId() != null && rule.getCategoryId() != null) {
+            return CommissionRuleSource.COLLABORATOR_CATEGORY;
+        }
+        if (rule.getCollaboratorId() != null) {
+            return CommissionRuleSource.COLLABORATOR_DEFAULT;
+        }
+        if (rule.getCatalogItemId() != null) {
+            return CommissionRuleSource.ITEM;
+        }
+        if (rule.getCategoryId() != null) {
+            return CommissionRuleSource.CATEGORY;
+        }
+        return CommissionRuleSource.COMPANY_DEFAULT;
+    }
+
+    private BigDecimal calculateCommissionAmount(BigDecimal baseAmount, BigDecimal appliedPercentage, BigDecimal providedAmount) {
+        return providedAmount != null
+                ? providedAmount.setScale(2, RoundingMode.HALF_UP)
+                : baseAmount.multiply(appliedPercentage).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    }
+
+    private Long resolveCategoryId(Long categoryId, Long catalogItemId, Long companyId) {
+        Long resolvedCategoryId = categoryId;
 
         if (resolvedCategoryId != null) {
             categoryService.findById(resolvedCategoryId, companyId);
         }
 
-        if (request.getCatalogItemId() != null) {
+        if (catalogItemId != null) {
 
-            CatalogItemResponse catalogItem = getCatalogItem(request.getCatalogItemId(), companyId);
+            CatalogItemResponse catalogItem = getCatalogItem(catalogItemId, companyId);
 
             if (resolvedCategoryId == null) {
                 resolvedCategoryId = catalogItem.getCategoryId();

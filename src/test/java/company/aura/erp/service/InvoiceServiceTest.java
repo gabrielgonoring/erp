@@ -135,7 +135,7 @@ class InvoiceServiceTest {
 
         when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(companyId, "35261100000000000000550010000001011000000001")).thenReturn(false);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(companyId, "35261100000000000000550010000001011000000001", List.of(InvoiceStatus.DELETED.toString()))).thenReturn(false);
         when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId)).thenReturn(Optional.of(existingCustomer));
         when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
         when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
@@ -165,6 +165,7 @@ class InvoiceServiceTest {
         assertNotNull(response.getPdfUrl());
 
         verify(partnerService, never()).save(any(), anyLong());
+        verify(partnerService, never()).ensureRole(anyLong(), anyLong(), anyBoolean(), anyBoolean());
         verify(invoiceXmlReaderService, times(1)).read(xmlFile);
         verify(r2Service, times(2)).upload(anyString(), any(InputStream.class), anyLong(), anyString());
         verify(invoiceRepository, times(1)).save(any(InvoiceEntity.class));
@@ -177,7 +178,7 @@ class InvoiceServiceTest {
 
         when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
         when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId)).thenReturn(Optional.empty());
         when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdCustomer);
         when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
@@ -213,7 +214,7 @@ class InvoiceServiceTest {
 
         when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(inboundXml);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
         when(partnerService.findByDocumentAndCompanyId("33333333000133", companyId)).thenReturn(Optional.of(existingSupplier));
         when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
         when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
@@ -227,6 +228,60 @@ class InvoiceServiceTest {
         assertNotNull(response);
         assertEquals(88L, response.getPartnerId());
         assertEquals(0, response.getOperationType());
+        verify(partnerService, never()).save(any(), anyLong());
+        verify(partnerService, never()).ensureRole(anyLong(), anyLong(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("Deve garantir papel de supplier quando parceiro existente em nota de entrada for apenas customer")
+    void createExternalInvoiceInboundWithExistingCustomerEnsuresSupplierRole() {
+        ParsedInvoiceXml inboundXml = buildParsedXml(
+                1,
+                buildPartnerData("33333333000133", "Parceiro Exemplo SA", PersonType.PJ),
+                buildPartnerData("11111111000111", "Minha Empresa Ltda", PersonType.PJ)
+        );
+        PartnerResponse existingCustomerOnly = buildPartnerResponse(88L, true, false, false, "33333333000133", "Parceiro Exemplo SA");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(inboundXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("33333333000133", companyId)).thenReturn(Optional.of(existingCustomerOnly));
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(3L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(88L, response.getPartnerId());
+        verify(partnerService).ensureRole(88L, companyId, false, true);
+        verify(partnerService, never()).save(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("Deve garantir papel de customer quando parceiro existente em nota de saída for apenas supplier")
+    void createExternalInvoiceOutboundWithExistingSupplierEnsuresCustomerRole() {
+        PartnerResponse existingSupplierOnly = buildPartnerResponse(partnerId, false, true, false, "22222222000122", "Cliente Destinatário Ltda");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId)).thenReturn(Optional.of(existingSupplierOnly));
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(4L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(partnerId, response.getPartnerId());
+        verify(partnerService).ensureRole(partnerId, companyId, true, false);
         verify(partnerService, never()).save(any(), anyLong());
     }
 
@@ -242,7 +297,7 @@ class InvoiceServiceTest {
 
         when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(inboundXml);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
         when(partnerService.findByDocumentAndCompanyId("33333333000133", companyId)).thenReturn(Optional.empty());
         when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdSupplier);
         when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
@@ -278,7 +333,7 @@ class InvoiceServiceTest {
 
         when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(supplierNfeXml);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
         when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId)).thenReturn(Optional.empty());
         when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdSupplier);
         when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
@@ -298,6 +353,74 @@ class InvoiceServiceTest {
         assertFalse(partnerCaptor.getValue().isCustomer());
         assertTrue(partnerCaptor.getValue().isSupplier());
         assertEquals("44444444000144", partnerCaptor.getValue().document());
+    }
+
+    @Test
+    @DisplayName("Deve tratar nota com empresa como emitente como saída criando customer mesmo com tpNF=0")
+    void createExternalInvoiceCompanyAsEmitterWithTpNf0CreatesCustomer() {
+        ParsedInvoiceXml emitterOwnCompanyXml = buildParsedXml(
+                0,
+                buildPartnerData("11111111000111", "Minha Empresa Ltda", PersonType.PJ),
+                buildPartnerData("55555555000155", "Cliente Destinatário SA", PersonType.PJ)
+        );
+        PartnerResponse createdCustomer = buildPartnerResponse(106L, true, false, false, "55555555000155", "Cliente Destinatário SA");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(emitterOwnCompanyXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("55555555000155", companyId)).thenReturn(Optional.empty());
+        when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdCustomer);
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(6L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(106L, response.getPartnerId());
+
+        ArgumentCaptor<PartnerCreateRequest> partnerCaptor = ArgumentCaptor.forClass(PartnerCreateRequest.class);
+        verify(partnerService).save(partnerCaptor.capture(), eq(companyId));
+        assertTrue(partnerCaptor.getValue().isCustomer());
+        assertFalse(partnerCaptor.getValue().isSupplier());
+        assertEquals("55555555000155", partnerCaptor.getValue().document());
+    }
+
+    @Test
+    @DisplayName("Deve usar tag tpNF=1 como fallback para saída quando CNPJ da empresa não estiver no emitente nem no destinatário")
+    void createExternalInvoiceFallbackToOperationTypeOutboundWhenCompanyCnpjAbsentInXml() {
+        ParsedInvoiceXml thirdPartyOutboundXml = buildParsedXml(
+                1,
+                buildPartnerData("33333333000133", "Emitente Terceiro SA", PersonType.PJ),
+                buildPartnerData("88888888000188", "Destinatário Terceiro Ltda", PersonType.PJ)
+        );
+        PartnerResponse createdCustomer = buildPartnerResponse(107L, true, false, false, "88888888000188", "Destinatário Terceiro Ltda");
+
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.read(xmlFile)).thenReturn(thirdPartyOutboundXml);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
+        when(partnerService.findByDocumentAndCompanyId("88888888000188", companyId)).thenReturn(Optional.empty());
+        when(partnerService.save(any(PartnerCreateRequest.class), eq(companyId))).thenReturn(createdCustomer);
+        when(r2Service.getFileUrl(anyString())).thenReturn("https://r2.storage/mock-url");
+        when(invoiceRepository.save(any(InvoiceEntity.class))).thenAnswer(invocation -> {
+            InvoiceEntity entity = invocation.getArgument(0);
+            entity.setId(7L);
+            return entity;
+        });
+
+        InvoiceResponse response = invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal);
+
+        assertNotNull(response);
+        assertEquals(107L, response.getPartnerId());
+
+        ArgumentCaptor<PartnerCreateRequest> partnerCaptor = ArgumentCaptor.forClass(PartnerCreateRequest.class);
+        verify(partnerService).save(partnerCaptor.capture(), eq(companyId));
+        assertTrue(partnerCaptor.getValue().isCustomer());
+        assertFalse(partnerCaptor.getValue().isSupplier());
+        assertEquals("88888888000188", partnerCaptor.getValue().document());
     }
 
     @Test
@@ -378,13 +501,13 @@ class InvoiceServiceTest {
 
         when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(xmlWithoutRecipientDoc);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
         );
 
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
         verify(r2Service, never()).upload(anyString(), any(InputStream.class), anyLong(), anyString());
         verify(invoiceRepository, never()).save(any(InvoiceEntity.class));
     }
@@ -399,7 +522,7 @@ class InvoiceServiceTest {
                 .build();
         byte[] xmlBytes = "<NFe/>".getBytes(StandardCharsets.UTF_8);
 
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
         when(r2Service.extractKeyFromUrl("https://r2.aura.company/invoices/10/xml/nota.xml"))
                 .thenReturn("invoices/10/xml/nota.xml");
         when(r2Service.download("invoices/10/xml/nota.xml")).thenReturn(xmlBytes);
@@ -417,7 +540,7 @@ class InvoiceServiceTest {
     @Test
     @DisplayName("Deve lançar NOT_FOUND ao carregar XML de nota inexistente")
     void loadAndParseXmlInvoiceNotFound() {
-        when(invoiceRepository.findById(999L)).thenReturn(Optional.empty());
+        when(invoiceRepository.findByIdAndCompanyId(999L, companyId)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.loadAndParseXml(999L, companyId)
@@ -427,20 +550,15 @@ class InvoiceServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar FORBIDDEN ao carregar XML de nota pertencente a outra empresa")
+    @DisplayName("Deve lançar NOT_FOUND ao carregar XML de nota pertencente a outra empresa")
     void loadAndParseXmlForbidden() {
-        InvoiceEntity invoice = InvoiceEntity.builder()
-                .id(1L)
-                .companyId(999L)
-                .xmlUrl("https://r2.aura.company/invoices/999/xml/nota.xml")
-                .build();
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.loadAndParseXml(1L, companyId)
         );
 
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
     @Test
@@ -451,7 +569,7 @@ class InvoiceServiceTest {
                 .companyId(companyId)
                 .xmlUrl("  ")
                 .build();
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.loadAndParseXml(1L, companyId)
@@ -503,7 +621,7 @@ class InvoiceServiceTest {
     @DisplayName("Deve lançar CONFLICT se já existir nota com a mesma chave de acesso na empresa")
     void createExternalInvoiceAlreadyExists() {
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(true);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(true);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.createExternalInvoice(xmlFile, danfePdf, userPrincipal)
@@ -520,7 +638,7 @@ class InvoiceServiceTest {
 
         when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
         when(invoiceXmlReaderService.read(xmlFile)).thenReturn(parsedInvoiceXml);
-        when(invoiceRepository.existsByCompanyIdAndAccessKey(eq(companyId), anyString())).thenReturn(false);
+        when(invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(eq(companyId), anyString(), eq(List.of(InvoiceStatus.DELETED.toString())))).thenReturn(false);
         when(partnerService.findByDocumentAndCompanyId("22222222000122", companyId)).thenReturn(Optional.of(existingCustomer));
 
         when(r2Service.upload(anyString(), any(InputStream.class), anyLong(), anyString()))
@@ -610,7 +728,7 @@ class InvoiceServiceTest {
                 .pdfUrl("https://r2.aura.company/invoices/10/pdf/danfe.pdf")
                 .build();
 
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
         when(r2Service.generateTemporaryUrl("https://r2.aura.company/invoices/10/pdf/danfe.pdf", Duration.ofMinutes(5)))
                 .thenReturn("https://signed-url/danfe.pdf?exp=300");
 
@@ -621,21 +739,15 @@ class InvoiceServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar FORBIDDEN ao obter URL do PDF se a nota pertencer a outra empresa")
+    @DisplayName("Deve lançar NOT_FOUND ao obter URL do PDF se a nota pertencer a outra empresa")
     void getPdfUrlForbidden() {
-        InvoiceEntity invoice = InvoiceEntity.builder()
-                .id(1L)
-                .companyId(999L)
-                .pdfUrl("https://r2.aura.company/invoices/999/pdf/danfe.pdf")
-                .build();
-
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.getPdfUrl(1L, userPrincipal)
         );
 
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
     @Test
@@ -647,7 +759,7 @@ class InvoiceServiceTest {
                 .pdfUrl(null)
                 .build();
 
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.getPdfUrl(1L, userPrincipal)
@@ -666,7 +778,7 @@ class InvoiceServiceTest {
                 .xmlUrl("https://r2.aura.company/invoices/10/xml/nota.xml")
                 .build();
 
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
         when(r2Service.generateTemporaryUrl("https://r2.aura.company/invoices/10/xml/nota.xml", Duration.ofMinutes(5)))
                 .thenReturn("https://signed-url/nota.xml?exp=300");
 
@@ -677,21 +789,15 @@ class InvoiceServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar FORBIDDEN ao obter URL do XML se a nota pertencer a outra empresa")
+    @DisplayName("Deve lançar NOT_FOUND ao obter URL do XML se a nota pertencer a outra empresa")
     void getXmlUrlForbidden() {
-        InvoiceEntity invoice = InvoiceEntity.builder()
-                .id(1L)
-                .companyId(999L)
-                .xmlUrl("https://r2.aura.company/invoices/999/xml/nota.xml")
-                .build();
-
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.getXmlUrl(1L, userPrincipal)
         );
 
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
     @Test
@@ -703,7 +809,7 @@ class InvoiceServiceTest {
                 .xmlUrl("   ")
                 .build();
 
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findByIdAndCompanyId(1L, companyId)).thenReturn(Optional.of(invoice));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 invoiceService.getXmlUrl(1L, userPrincipal)
