@@ -235,6 +235,17 @@ class CloudflareR2ServiceTest {
     }
 
     @Test
+    @DisplayName("Deve retornar URL pública codificada quando configurada e chave tiver espaços")
+    void getFileUrlWithPublicUrlAndSpaces() {
+        when(properties.getPublicUrl()).thenReturn("https://pub-cdn.aura.company");
+
+        String url = r2Service.getFileUrl("invoices/1/xml/procNfe_5501 (1).xml");
+
+        assertEquals("https://pub-cdn.aura.company/invoices/1/xml/procNfe_5501%20(1).xml", url);
+        assertEquals("invoices/1/xml/procNfe_5501 (1).xml", r2Service.extractKeyFromUrl(url));
+    }
+
+    @Test
     @DisplayName("Deve gerar URL pré-assinada com sucesso")
     void generatePresignedUrlSuccess() throws Exception {
         PresignedGetObjectRequest presigned = mock(PresignedGetObjectRequest.class);
@@ -255,6 +266,18 @@ class CloudflareR2ServiceTest {
         assertEquals("invoices/10/pdf/danfe.pdf", r2Service.extractKeyFromUrl("/invoices/10/pdf/danfe.pdf"));
         assertEquals("invoices/10/pdf/danfe.pdf", r2Service.extractKeyFromUrl("https://pub-cdn.aura.company/invoices/10/pdf/danfe.pdf"));
         assertEquals("invoices/10/pdf/danfe.pdf", r2Service.extractKeyFromUrl("https://storage.r2.cloudflarestorage.com/test-erp-bucket/invoices/10/pdf/danfe.pdf?X-Amz=123"));
+        assertEquals(
+                "invoices/1/xml/35261105854713000136550010000053371000903001-35261105854713000136550010000053371000903001-procNfe_5501 (1).xml",
+                r2Service.extractKeyFromUrl("https://c133edf96eef8ae053f5825278556f5c.r2.cloudflarestorage.com/invoices/1/xml/35261105854713000136550010000053371000903001-35261105854713000136550010000053371000903001-procNfe_5501 (1).xml")
+        );
+        assertEquals(
+                "invoices/1/xml/procNfe_5501 (1).xml",
+                r2Service.extractKeyFromUrl("https://storage.r2.cloudflarestorage.com/test-erp-bucket/invoices/1/xml/procNfe_5501%20%281%29.xml?X-Amz=123")
+        );
+        assertEquals(
+                "invoices/1/xml/procNfe_5501 (1).xml",
+                r2Service.extractKeyFromUrl("https://storage.r2.cloudflarestorage.com/test-erp-bucket/invoices/1/xml/procNfe_5501 (1).xml?X-Amz=123")
+        );
     }
 
     @Test

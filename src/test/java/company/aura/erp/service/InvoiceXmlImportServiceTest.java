@@ -8,23 +8,33 @@ import company.aura.erp.dto.catalog.CatalogServiceItemResponse;
 import company.aura.erp.dto.company.CompanyResponse;
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
+import company.aura.erp.dto.invoice.InvoiceCreatePayableRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
 import company.aura.erp.dto.order.OrderCreateRequest;
 import company.aura.erp.dto.order.OrderResponse;
 import company.aura.erp.dto.partner.PartnerCreateRequest;
 import company.aura.erp.dto.partner.PartnerResponse;
+import company.aura.erp.dto.payable.PayableRequest;
+import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.CatalogItemType;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.OrderStatus;
+import company.aura.erp.enums.PayableOriginType;
+import company.aura.erp.enums.PayableStatus;
+import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.PersonType;
+import company.aura.erp.modules.invoice.domain.InvoiceBillingData;
+import company.aura.erp.modules.invoice.domain.InvoiceBillingSummaryData;
 import company.aura.erp.modules.invoice.domain.InvoiceCarrierData;
 import company.aura.erp.modules.invoice.domain.InvoiceFreightData;
 import company.aura.erp.modules.invoice.domain.InvoiceIdentificationData;
+import company.aura.erp.modules.invoice.domain.InvoiceInstallmentData;
 import company.aura.erp.modules.invoice.domain.InvoiceItemData;
 import company.aura.erp.modules.invoice.domain.InvoiceItemTaxData;
 import company.aura.erp.modules.invoice.domain.InvoicePartnerData;
+import company.aura.erp.modules.invoice.domain.InvoicePaymentData;
 import company.aura.erp.modules.invoice.domain.InvoiceTotalsData;
 import company.aura.erp.modules.invoice.domain.InvoiceVolumeData;
 import company.aura.erp.modules.invoice.domain.ParsedInvoiceXml;
@@ -44,6 +54,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -76,6 +87,9 @@ class InvoiceXmlImportServiceTest {
 
     @Mock
     private OrderInvoiceService orderInvoiceService;
+
+    @Mock
+    private PayableService payableService;
 
     @InjectMocks
     private InvoiceXmlImportService importService;
@@ -889,6 +903,314 @@ class InvoiceXmlImportServiceTest {
         verify(catalogItemService, never()).savePhysical(any(), anyLong());
         verify(partnerService, never()).save(any(), anyLong());
         verify(orderService, never()).openOrder(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("Deve criar um payable separado para cada cobrança da nota com suas respectivas datas e valores")
+    void createPayablesFromInvoiceMultipleInstallmentsSuccess() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("44444444000144")
+                .name("Fornecedor Exemplo SA")
+                .build();
+
+        LocalDate dueDate1 = LocalDate.of(2026, 12, 27);
+        LocalDate dueDate2 = LocalDate.of(2027, 1, 27);
+        ParsedInvoiceXml parsedXml = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder()
+                        .documentType(DocumentType.NFE)
+                        .invoiceNumber(1234)
+                        .issuedAt(LocalDateTime.of(2026, 12, 1, 10, 0))
+                        .build())
+                .emitter(emitter)
+                .billing(InvoiceBillingData.builder()
+                        .invoiceSummary(InvoiceBillingSummaryData.builder()
+                                .invoiceNumber("001")
+                                .originalAmount(new BigDecimal("2200.00"))
+                                .netAmount(new BigDecimal("2200.00"))
+                                .build())
+                        .installments(List.of(
+                                InvoiceInstallmentData.builder()
+                                        .installmentNumber("001")
+                                        .dueDate(dueDate1)
+                                        .amount(new BigDecimal("1000.00"))
+                                        .build(),
+                                InvoiceInstallmentData.builder()
+                                        .installmentNumber("002")
+                                        .dueDate(dueDate2)
+                                        .amount(new BigDecimal("1200.00"))
+                                        .build()
+                        ))
+                        .payments(List.of(InvoicePaymentData.builder()
+                                .paymentMethod(PaymentMethod.BOLETO)
+                                .description("Boleto parcelado")
+                                .amount(new BigDecimal("2200.00"))
+                                .build()))
+                        .build())
+                .build();
+
+        PartnerResponse supplier = buildPartnerResponse(50L, false, true, false, "44444444000144", "Fornecedor Exemplo SA");
+        PayableResponse resp1 = PayableResponse.builder()
+                .id(800L)
+                .companyId(companyId)
+                .partnerId(50L)
+                .originType(PayableOriginType.PURCHASE)
+                .originId(invoiceId)
+                .installmentNumber(1)
+                .dueDate(dueDate1)
+                .amount(new BigDecimal("1000.00"))
+                .status(PayableStatus.PENDING)
+                .build();
+        PayableResponse resp2 = PayableResponse.builder()
+                .id(801L)
+                .companyId(companyId)
+                .partnerId(50L)
+                .originType(PayableOriginType.PURCHASE)
+                .originId(invoiceId)
+                .installmentNumber(2)
+                .dueDate(dueDate2)
+                .amount(new BigDecimal("1200.00"))
+                .status(PayableStatus.PENDING)
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedXml));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedXml, "11111111000111"))
+                .thenReturn(emitter);
+        when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId))
+                .thenReturn(Optional.of(supplier));
+        when(payableService.createPayable(eq(companyId), any(PayableRequest.class)))
+                .thenReturn(resp1, resp2);
+
+        List<PayableResponse> result = importService.createPayablesFromInvoice(
+                InvoiceCreatePayableRequest.builder().invoiceId(invoiceId).build(),
+                userPrincipal
+        );
+
+        assertNotNull(result);
+        assertEquals(2, result.size());
+        assertEquals(800L, result.get(0).getId());
+        assertEquals(801L, result.get(1).getId());
+
+        ArgumentCaptor<PayableRequest> captor = ArgumentCaptor.forClass(PayableRequest.class);
+        verify(payableService, times(2)).createPayable(eq(companyId), captor.capture());
+
+        List<PayableRequest> capturedList = captor.getAllValues();
+        PayableRequest first = capturedList.get(0);
+        assertEquals(50L, first.getPartnerId());
+        assertEquals(PayableOriginType.PURCHASE, first.getOriginType());
+        assertEquals(invoiceId, first.getOriginId());
+        assertEquals("NF-e nº 1234 (1/2) - Fornecedor Exemplo SA", first.getDescription());
+        assertEquals(1, first.getInstallmentNumber());
+        assertEquals(dueDate1, first.getDueDate());
+        assertEquals(new BigDecimal("1000.00"), first.getAmount());
+        assertEquals(PaymentMethod.BOLETO, first.getPaymentMethod());
+        assertEquals(Boolean.FALSE, first.getPaid());
+        assertEquals("Boleto parcelado", first.getNotes());
+
+        PayableRequest second = capturedList.get(1);
+        assertEquals(50L, second.getPartnerId());
+        assertEquals(PayableOriginType.PURCHASE, second.getOriginType());
+        assertEquals(invoiceId, second.getOriginId());
+        assertEquals("NF-e nº 1234 (2/2) - Fornecedor Exemplo SA", second.getDescription());
+        assertEquals(2, second.getInstallmentNumber());
+        assertEquals(dueDate2, second.getDueDate());
+        assertEquals(new BigDecimal("1200.00"), second.getAmount());
+        assertEquals(PaymentMethod.BOLETO, second.getPaymentMethod());
+        assertEquals(Boolean.FALSE, second.getPaid());
+        assertEquals("Boleto parcelado", second.getNotes());
+    }
+
+    @Test
+    @DisplayName("Deve criar payables separados por pagamento quando não houver duplicatas mas houver lista de pagamentos e vencimento na nota")
+    void createPayablesFromInvoiceMultiplePaymentsWithoutInstallmentsSuccess() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("44444444000144")
+                .name("Fornecedor Exemplo SA")
+                .build();
+
+        LocalDate invoiceDueDate = LocalDate.of(2026, 12, 20);
+        InvoiceEntity invoiceWithBillingFields = InvoiceEntity.builder()
+                .id(invoiceId)
+                .companyId(companyId)
+                .partnerId(50L)
+                .documentType(DocumentType.NFE)
+                .invoiceNumber(2025)
+                .dueDate(invoiceDueDate)
+                .xmlUrl("https://r2.aura.company/xml/nfe.xml")
+                .build();
+
+        ParsedInvoiceXml parsedXml = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder()
+                        .documentType(DocumentType.NFE)
+                        .invoiceNumber(2025)
+                        .build())
+                .emitter(emitter)
+                .billing(InvoiceBillingData.builder()
+                        .payments(List.of(
+                                InvoicePaymentData.builder()
+                                        .paymentMethod(PaymentMethod.PIX)
+                                        .description("Entrada via Pix")
+                                        .amount(new BigDecimal("500.00"))
+                                        .build(),
+                                InvoicePaymentData.builder()
+                                        .paymentMethod(PaymentMethod.BOLETO)
+                                        .description("Saldo via Boleto")
+                                        .amount(new BigDecimal("1500.00"))
+                                        .build()
+                        ))
+                        .build())
+                .build();
+
+        PartnerResponse supplier = buildPartnerResponse(50L, false, true, false, "44444444000144", "Fornecedor Exemplo SA");
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceWithBillingFields, parsedXml));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedXml, "11111111000111"))
+                .thenReturn(emitter);
+        when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId))
+                .thenReturn(Optional.of(supplier));
+        when(payableService.createPayable(eq(companyId), any(PayableRequest.class)))
+                .thenReturn(
+                        PayableResponse.builder().id(810L).amount(new BigDecimal("500.00")).build(),
+                        PayableResponse.builder().id(811L).amount(new BigDecimal("1500.00")).build()
+                );
+
+        List<PayableResponse> result = importService.createPayablesFromInvoice(
+                InvoiceCreatePayableRequest.builder().invoiceId(invoiceId).build(),
+                userPrincipal
+        );
+
+        assertEquals(2, result.size());
+        ArgumentCaptor<PayableRequest> captor = ArgumentCaptor.forClass(PayableRequest.class);
+        verify(payableService, times(2)).createPayable(eq(companyId), captor.capture());
+
+        PayableRequest first = captor.getAllValues().get(0);
+        assertEquals(PaymentMethod.PIX, first.getPaymentMethod());
+        assertEquals(new BigDecimal("500.00"), first.getAmount());
+        assertEquals(invoiceDueDate, first.getDueDate());
+        assertEquals("Entrada via Pix", first.getNotes());
+
+        PayableRequest second = captor.getAllValues().get(1);
+        assertEquals(PaymentMethod.BOLETO, second.getPaymentMethod());
+        assertEquals(new BigDecimal("1500.00"), second.getAmount());
+        assertEquals(invoiceDueDate, second.getDueDate());
+        assertEquals("Saldo via Boleto", second.getNotes());
+    }
+
+    @Test
+    @DisplayName("Não deve criar contas a pagar quando o parceiro do XML não existir no sistema")
+    void createPayablesAbortWhenPartnerMissing() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("44444444000144")
+                .name("Fornecedor Inexistente")
+                .build();
+        ParsedInvoiceXml parsedXml = ParsedInvoiceXml.builder()
+                .emitter(emitter)
+                .billing(InvoiceBillingData.builder()
+                        .installments(List.of(InvoiceInstallmentData.builder()
+                                .dueDate(LocalDate.of(2026, 12, 30))
+                                .amount(new BigDecimal("100.00"))
+                                .build()))
+                        .build())
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedXml));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedXml, "11111111000111"))
+                .thenReturn(emitter);
+        when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                importService.createPayablesFromInvoice(
+                        InvoiceCreatePayableRequest.builder().invoiceId(invoiceId).build(),
+                        userPrincipal
+                )
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(payableService, never()).createPayable(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("Não deve criar contas a pagar quando os campos oficiais de pagamento estiverem ausentes mesmo com total da nota preenchido")
+    void createPayablesAbortWhenOfficialPaymentAmountMissing() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("44444444000144")
+                .name("Fornecedor Exemplo SA")
+                .build();
+        ParsedInvoiceXml parsedXml = ParsedInvoiceXml.builder()
+                .emitter(emitter)
+                .totals(InvoiceTotalsData.builder().totalAmount(new BigDecimal("500.00")).build())
+                .billing(InvoiceBillingData.builder().build())
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedXml));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedXml, "11111111000111"))
+                .thenReturn(emitter);
+        when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId))
+                .thenReturn(Optional.of(buildPartnerResponse(50L, false, true, false, "44444444000144", "Fornecedor Exemplo SA")));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                importService.createPayablesFromInvoice(
+                        InvoiceCreatePayableRequest.builder().invoiceId(invoiceId).build(),
+                        userPrincipal
+                )
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(payableService, never()).createPayable(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("Não deve criar contas a pagar quando alguma cobrança da lista não tiver data de vencimento oficial")
+    void createPayablesAbortWhenInstallmentDueDateMissing() {
+        InvoicePartnerData emitter = InvoicePartnerData.builder()
+                .document("44444444000144")
+                .name("Fornecedor Exemplo SA")
+                .build();
+        ParsedInvoiceXml parsedXml = ParsedInvoiceXml.builder()
+                .identification(InvoiceIdentificationData.builder()
+                        .issuedAt(LocalDateTime.of(2026, 12, 1, 10, 0))
+                        .build())
+                .emitter(emitter)
+                .billing(InvoiceBillingData.builder()
+                        .installments(List.of(
+                                InvoiceInstallmentData.builder()
+                                        .installmentNumber("001")
+                                        .dueDate(LocalDate.of(2026, 12, 20))
+                                        .amount(new BigDecimal("250.00"))
+                                        .build(),
+                                InvoiceInstallmentData.builder()
+                                        .installmentNumber("002")
+                                        .dueDate(null)
+                                        .amount(new BigDecimal("250.00"))
+                                        .build()
+                        ))
+                        .build())
+                .build();
+
+        when(invoiceService.loadAndParseXml(invoiceId, companyId))
+                .thenReturn(new LoadedInvoiceXml(invoiceEntity, parsedXml));
+        when(companyService.findById(userPrincipal)).thenReturn(companyResponse);
+        when(invoiceXmlReaderService.resolveCounterpartyPartner(parsedXml, "11111111000111"))
+                .thenReturn(emitter);
+        when(partnerService.findByDocumentAndCompanyId("44444444000144", companyId))
+                .thenReturn(Optional.of(buildPartnerResponse(50L, false, true, false, "44444444000144", "Fornecedor Exemplo SA")));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                importService.createPayablesFromInvoice(
+                        InvoiceCreatePayableRequest.builder().invoiceId(invoiceId).build(),
+                        userPrincipal
+                )
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(payableService, never()).createPayable(anyLong(), any());
     }
 
     private CatalogItemResponse buildCatalogItemResponse(Long id, String internalCode, String description, String price) {

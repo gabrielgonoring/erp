@@ -21,7 +21,9 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import org.springframework.web.util.UriUtils;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -256,7 +258,8 @@ public class CloudflareR2Service {
         if (publicUrl != null && !publicUrl.isBlank()) {
             String baseUrl = publicUrl.replaceAll("/+$", "");
             String cleanKey = key.replaceAll("^/+", "");
-            String fileUrl = baseUrl + "/" + cleanKey;
+            String encodedKey = UriUtils.encodePath(cleanKey, StandardCharsets.UTF_8);
+            String fileUrl = baseUrl + "/" + encodedKey;
             log.info("getFileUrl() - END - key={}, url={}", key, fileUrl);
             return fileUrl;
         }
@@ -299,20 +302,7 @@ public class CloudflareR2Service {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A URL do arquivo não pode ser nula ou vazia.");
         }
 
-        String path;
-        try {
-            if (fileUrl.contains("://")) {
-                URI uri = URI.create(fileUrl);
-                path = uri.getPath();
-            } else {
-                int queryIdx = fileUrl.indexOf('?');
-                path = (queryIdx != -1) ? fileUrl.substring(0, queryIdx) : fileUrl;
-            }
-        } catch (Exception e) {
-            int queryIdx = fileUrl.indexOf('?');
-            path = (queryIdx != -1) ? fileUrl.substring(0, queryIdx) : fileUrl;
-        }
-
+        String path = extractPath(fileUrl);
         if (path == null) {
             path = fileUrl;
         }
@@ -323,16 +313,12 @@ public class CloudflareR2Service {
         // If path starts with publicUrl prefix path, remove it
         String publicUrl = properties.getPublicUrl();
         if (publicUrl != null && !publicUrl.isBlank()) {
-            try {
-                URI publicUri = URI.create(publicUrl);
-                String publicPath = publicUri.getPath();
-                if (publicPath != null) {
-                    publicPath = publicPath.replaceFirst("^/+", "").replaceAll("/+$", "");
-                    if (!publicPath.isBlank() && path.startsWith(publicPath + "/")) {
-                        path = path.substring(publicPath.length() + 1);
-                    }
+            String publicPath = extractPath(publicUrl);
+            if (publicPath != null) {
+                publicPath = publicPath.replaceFirst("^/+", "").replaceAll("/+$", "");
+                if (!publicPath.isBlank() && path.startsWith(publicPath + "/")) {
+                    path = path.substring(publicPath.length() + 1);
                 }
-            } catch (Exception ignored) {
             }
         }
 
@@ -347,6 +333,31 @@ public class CloudflareR2Service {
 
         log.info("extractKeyFromUrl() - END - fileUrl={}, key={}", fileUrl, path);
         return path;
+    }
+
+    private String extractPath(String urlOrPath) {
+        int schemeIdx = urlOrPath.indexOf("://");
+        if (schemeIdx != -1) {
+            try {
+                URI uri = URI.create(urlOrPath);
+                if (uri.getPath() != null) {
+                    return uri.getPath();
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Fallback for URLs containing unencoded characters (e.g. spaces, accents, brackets)
+            }
+
+            int pathStart = urlOrPath.indexOf('/', schemeIdx + 3);
+            if (pathStart == -1) {
+                return "";
+            }
+            String rawPath = urlOrPath.substring(pathStart);
+            int queryIdx = rawPath.indexOf('?');
+            return (queryIdx != -1) ? rawPath.substring(0, queryIdx) : rawPath;
+        }
+
+        int queryIdx = urlOrPath.indexOf('?');
+        return (queryIdx != -1) ? urlOrPath.substring(0, queryIdx) : urlOrPath;
     }
 
     public String generateTemporaryUrl(String fileUrlOrKey, Duration duration) {

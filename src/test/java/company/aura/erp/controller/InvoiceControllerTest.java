@@ -2,15 +2,20 @@ package company.aura.erp.controller;
 
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
+import company.aura.erp.dto.invoice.InvoiceCreatePayableRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.invoice.InvoiceUrlResponse;
 import company.aura.erp.dto.order.OrderResponse;
 import company.aura.erp.dto.partner.PartnerResponse;
+import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.EnvironmentType;
 import company.aura.erp.enums.OrderStatus;
+import company.aura.erp.enums.PayableOriginType;
+import company.aura.erp.enums.PayableStatus;
+import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.PersonType;
 import company.aura.erp.security.UserPrincipal;
 import company.aura.erp.service.InvoiceService;
@@ -31,6 +36,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -176,6 +182,58 @@ class InvoiceControllerTest {
         assertNotNull(response.getBody());
         assertEquals(100L, response.getBody().getId());
         verify(invoiceXmlImportService, times(1)).createOrderFromInvoice(request, userPrincipal);
+    }
+
+    @Test
+    @DisplayName("Deve criar lista de contas a pagar a partir do XML via controller retornando 201 CREATED")
+    void createPayableFromXmlSuccess() {
+        InvoiceCreatePayableRequest request = InvoiceCreatePayableRequest.builder()
+                .invoiceId(1L)
+                .build();
+
+        PayableResponse firstPayable = PayableResponse.builder()
+                .id(200L)
+                .companyId(10L)
+                .partnerId(20L)
+                .originType(PayableOriginType.PURCHASE)
+                .originId(1L)
+                .description("NF-e nº 101 (1/2) - Fornecedor")
+                .installmentNumber(1)
+                .dueDate(LocalDate.of(2026, 12, 20))
+                .amount(new BigDecimal("250.00"))
+                .pendingAmount(new BigDecimal("250.00"))
+                .paymentMethod(PaymentMethod.BOLETO)
+                .status(PayableStatus.PENDING)
+                .build();
+
+        PayableResponse secondPayable = PayableResponse.builder()
+                .id(201L)
+                .companyId(10L)
+                .partnerId(20L)
+                .originType(PayableOriginType.PURCHASE)
+                .originId(1L)
+                .description("NF-e nº 101 (2/2) - Fornecedor")
+                .installmentNumber(2)
+                .dueDate(LocalDate.of(2027, 1, 20))
+                .amount(new BigDecimal("250.00"))
+                .pendingAmount(new BigDecimal("250.00"))
+                .paymentMethod(PaymentMethod.BOLETO)
+                .status(PayableStatus.PENDING)
+                .build();
+
+        when(invoiceXmlImportService.createPayablesFromInvoice(request, userPrincipal))
+                .thenReturn(List.of(firstPayable, secondPayable));
+
+        ResponseEntity<List<PayableResponse>> response = invoiceController.createPayableFromXml(request, userPrincipal);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(2, response.getBody().size());
+        assertEquals(200L, response.getBody().get(0).getId());
+        assertEquals(201L, response.getBody().get(1).getId());
+        assertEquals(PayableOriginType.PURCHASE, response.getBody().get(0).getOriginType());
+        assertEquals(1L, response.getBody().get(0).getOriginId());
+        verify(invoiceXmlImportService, times(1)).createPayablesFromInvoice(request, userPrincipal);
     }
 
     @Test

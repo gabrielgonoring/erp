@@ -6,19 +6,22 @@ import company.aura.erp.dto.catalog.CatalogServiceItemCreateRequest;
 import company.aura.erp.dto.company.CompanyResponse;
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
+import company.aura.erp.dto.invoice.InvoiceCreatePayableRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
 import company.aura.erp.dto.invoice.InvoiceSkippedCatalogItemResponse;
 import company.aura.erp.dto.order.*;
 import company.aura.erp.dto.partner.PartnerCreateRequest;
 import company.aura.erp.dto.partner.PartnerResponse;
+import company.aura.erp.dto.payable.PayableRequest;
+import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.entity.InvoiceEntity;
-import company.aura.erp.enums.InvoicePurpose;
 import company.aura.erp.mapper.CatalogItemMapper;
 import company.aura.erp.mapper.OrderItemMapper;
 import company.aura.erp.mapper.OrderMapper;
 import company.aura.erp.mapper.OrderShippingMapper;
 import company.aura.erp.mapper.PartnerMapper;
+import company.aura.erp.mapper.PayableMapper;
 import company.aura.erp.modules.invoice.domain.InvoiceCarrierData;
 import company.aura.erp.modules.invoice.domain.InvoiceItemData;
 import company.aura.erp.modules.invoice.domain.InvoicePartnerData;
@@ -55,6 +58,7 @@ public class InvoiceXmlImportService {
     private final OrderService orderService;
     private final CompanyService companyService;
     private final OrderInvoiceService orderInvoiceService;
+    private final PayableService payableService;
 
     @Transactional
     public InvoiceCatalogItemsImportResponse importCatalogItemsFromInvoice(InvoiceImportCatalogItemsRequest request, UserPrincipal currentUser) {
@@ -167,7 +171,7 @@ public class InvoiceXmlImportService {
         LoadedInvoiceXml loaded = invoiceService.loadAndParseXml(invoiceId, companyId);
         ParsedInvoiceXml parsedXml = loaded.parsedXml();
 
-        PartnerResponse partner = resolveExistingOrderPartner(loaded.invoice(), parsedXml, currentUser);
+        PartnerResponse partner = resolveExistingPartner(loaded.invoice(), parsedXml, currentUser, "o pedido");
         Long carrierId = resolveOrCreateCarrierId(parsedXml, companyId);
         importCatalogItemsFromInvoice(loaded, invoiceId, companyId, null);
 
@@ -183,6 +187,28 @@ public class InvoiceXmlImportService {
 
         log.info("createOrderFromInvoice() - END - invoiceId={}, orderId={}, partnerId={}, itemsCount={}", invoiceId, createdOrder.getId(), partner.id(), orderItems.size());
         return createdOrder;
+    }
+
+    @Transactional
+    public List<PayableResponse> createPayablesFromInvoice(InvoiceCreatePayableRequest request, UserPrincipal currentUser) {
+        Long invoiceId = request.getInvoiceId();
+        Long companyId = currentUser.getCompanyId();
+        log.info("createPayablesFromInvoice() - START - invoiceId={}, companyId={}", invoiceId, companyId);
+
+        LoadedInvoiceXml loaded = invoiceService.loadAndParseXml(invoiceId, companyId);
+        InvoiceEntity invoice = loaded.invoice();
+        ParsedInvoiceXml parsedXml = loaded.parsedXml();
+
+        PartnerResponse partner = resolveExistingPartner(invoice, parsedXml, currentUser, "as contas a pagar");
+        List<PayableRequest> payableRequests = PayableMapper.toPayableRequests(invoiceId, partner, invoice, parsedXml);
+
+        List<PayableResponse> createdPayables = payableRequests.stream()
+                .map(payableRequest -> payableService.createPayable(companyId, payableRequest))
+                .toList();
+
+        log.info("createPayablesFromInvoice() - END - invoiceId={}, payablesCount={}, partnerId={}",
+                invoiceId, createdPayables.size(), partner.id());
+        return createdPayables;
     }
 
     private void linkInvoiceInNewOrder(InvoiceCreateOrderRequest request, UserPrincipal currentUser, OrderResponse createdOrder) {
@@ -287,7 +313,7 @@ public class InvoiceXmlImportService {
                 .build();
     }
 
-    private PartnerResponse resolveExistingOrderPartner(InvoiceEntity invoice, ParsedInvoiceXml parsedXml, UserPrincipal currentUser) {
+    private PartnerResponse resolveExistingPartner(InvoiceEntity invoice, ParsedInvoiceXml parsedXml, UserPrincipal currentUser, String targetLabel) {
         Long companyId = currentUser.getCompanyId();
         String ownCompanyCnpj = resolveOwnCompanyCnpj(currentUser);
         InvoicePartnerData counterparty = invoiceXmlReaderService.resolveCounterpartyPartner(parsedXml, ownCompanyCnpj);
@@ -296,10 +322,10 @@ public class InvoiceXmlImportService {
             String normalizedDoc = PartnerMapper.normalizeDocument(counterparty.getDocument());
             return partnerService.findByDocumentAndCompanyId(normalizedDoc, companyId)
                     .orElseThrow(() -> {
-                        log.warn("resolveExistingOrderPartner() - WARN - Partner not found for XML document={}, companyId={}", normalizedDoc, companyId);
+                        log.warn("resolveExistingPartner() - WARN - Partner not found for XML document={}, companyId={}", normalizedDoc, companyId);
                         return new ResponseStatusException(
                                 HttpStatus.UNPROCESSABLE_ENTITY,
-                                "Não foi possível criar o pedido: parceiro não encontrado para o documento " + normalizedDoc
+                                "Não foi possível criar " + targetLabel + ": parceiro não encontrado para o documento " + normalizedDoc
                         );
                     });
         }
@@ -307,18 +333,18 @@ public class InvoiceXmlImportService {
         if (invoice.getPartnerId() != null) {
             return partnerService.findActiveByIdAndCompanyId(invoice.getPartnerId(), companyId)
                     .orElseThrow(() -> {
-                        log.warn("resolveExistingOrderPartner() - WARN - Invoice partnerId={} not found/inactive for companyId={}", invoice.getPartnerId(), companyId);
+                        log.warn("resolveExistingPartner() - WARN - Invoice partnerId={} not found/inactive for companyId={}", invoice.getPartnerId(), companyId);
                         return new ResponseStatusException(
                                 HttpStatus.UNPROCESSABLE_ENTITY,
-                                "Não foi possível criar o pedido: parceiro vinculado à nota fiscal não encontrado ou inativo."
+                                "Não foi possível criar " + targetLabel + ": parceiro vinculado à nota fiscal não encontrado ou inativo."
                         );
                     });
         }
 
-        log.warn("resolveExistingOrderPartner() - WARN - Could not identify partner from XML - invoiceId={}", invoice.getId());
+        log.warn("resolveExistingPartner() - WARN - Could not identify partner from XML - invoiceId={}", invoice.getId());
         throw new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_ENTITY,
-                "Não foi possível criar o pedido: parceiro não identificado no XML da nota fiscal."
+                "Não foi possível criar " + targetLabel + ": parceiro não identificado no XML da nota fiscal."
         );
     }
 
