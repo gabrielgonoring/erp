@@ -5,5 +5,6 @@ public enum CommissionEntryStatus {
     IN_STATEMENT,
     APPROVED,
     PAID,
-    CANCELED
+    CANCELED,
+    DELETED
 }

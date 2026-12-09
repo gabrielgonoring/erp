@@ -3,6 +3,7 @@ package company.aura.erp.service;
 import company.aura.erp.dto.email.CompanyEmailCreateRequest;
 import company.aura.erp.dto.email.CompanyEmailResponse;
 import company.aura.erp.dto.email.CompanyEmailUpdateRequest;
+import company.aura.erp.dto.email.EmailType;
 import company.aura.erp.entity.CompanyEmailConfigEntity;
 import company.aura.erp.enums.CompanyEmailConfigStatus;
 import company.aura.erp.mapper.CompanyEmailMapper;
@@ -34,17 +35,19 @@ public class CompanyEmailService {
 
     @Transactional
     public CompanyEmailResponse create(CompanyEmailCreateRequest request, Long companyId) {
-        log.info("create() - START - companyId={}, notificationType={}", companyId, request != null ? request.notificationType() : null);
+        log.info("create() - START - companyId={}, notificationType={}", companyId, request.notificationType());
 
         validateCompanyId(companyId);
 
-        String normalizedNotificationType = resolveAndValidateNotificationType(request.notificationType());
-
-        if (companyEmailConfigRepository.existsByCompanyIdAndNotificationType(companyId, normalizedNotificationType)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo: " + normalizedNotificationType);
+        if (request.notificationType().getInternal()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Tipo de email inválido");
         }
 
-        CompanyEmailConfigEntity entity = buildConfigEntity(request, companyId, normalizedNotificationType);
+        if (companyEmailConfigRepository.existsByCompanyIdAndNotificationType(companyId, request.notificationType().name())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo de email");
+        }
+
+        CompanyEmailConfigEntity entity = buildConfigEntity(request, companyId);
         CompanyEmailConfigEntity saved = companyEmailConfigRepository.save(entity);
 
         CompanyEmailResponse response = CompanyEmailMapper.fromEntity(saved);
@@ -58,15 +61,17 @@ public class CompanyEmailService {
 
         validateCompanyId(companyId);
 
-        CompanyEmailConfigEntity config = findConfig(id, companyId);
-
-        String normalizedNotificationType = resolveAndValidateNotificationType(request.notificationType());
-
-        if (companyEmailConfigRepository.existsByCompanyIdAndNotificationTypeAndIdNot(companyId, normalizedNotificationType, id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo: " + normalizedNotificationType);
+        if (request.notificationType().getInternal()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Tipo de email inválido");
         }
 
-        config.setNotificationType(normalizedNotificationType);
+        CompanyEmailConfigEntity config = findConfig(id, companyId);
+
+        if (companyEmailConfigRepository.existsByCompanyIdAndNotificationTypeAndIdNot(companyId, request.notificationType().name(), id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe configuração de e-mail cadastrada para o tipo informado");
+        }
+
+        config.setNotificationType(request.notificationType().name());
         config.setFromEmail(request.fromEmail().trim());
         config.setFromName(request.fromName().trim());
         config.setReplyTo(normalizeOptionalEmail(request.replyTo()));
@@ -109,7 +114,7 @@ public class CompanyEmailService {
     @Transactional(readOnly = true)
     public Page<CompanyEmailResponse> list(
             String search,
-            String notificationType,
+            NotificationType notificationType,
             CompanyEmailConfigStatus status,
             Long companyId,
             Pageable pageable
@@ -119,9 +124,7 @@ public class CompanyEmailService {
         validateCompanyId(companyId);
 
         String searchTerm = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
-        String typeFilter = (notificationType != null && !notificationType.trim().isEmpty())
-                ? resolveAndValidateNotificationType(notificationType)
-                : null;
+        String typeFilter = (notificationType != null) ? notificationType.name(): null;
 
         Page<CompanyEmailResponse> page = companyEmailConfigRepository
                 .searchByCompanyId(companyId, searchTerm, typeFilter, status, pageable)
@@ -141,7 +144,7 @@ public class CompanyEmailService {
             return Optional.empty();
         }
 
-        var configs =  companyEmailConfigRepository.findActiveConfigsForNotification(companyId, List.of(notificationType.name(), NotificationType.DEFAULT.name()), CompanyEmailConfigStatus.ACTIVE);
+        var configs =  companyEmailConfigRepository.findActiveConfigsForNotification(companyId, List.of(notificationType.name()), CompanyEmailConfigStatus.ACTIVE);
 
         return configs.stream()
                 .filter(c -> notificationType.name().equals(c.getNotificationType()))
@@ -149,10 +152,10 @@ public class CompanyEmailService {
                 .or(() -> configs.stream().findFirst());
     }
 
-    private CompanyEmailConfigEntity buildConfigEntity(CompanyEmailCreateRequest request, Long companyId, String normalizedNotificationType) {
+    private CompanyEmailConfigEntity buildConfigEntity(CompanyEmailCreateRequest request, Long companyId) {
         return CompanyEmailConfigEntity.builder()
                 .companyId(companyId)
-                .notificationType(normalizedNotificationType)
+                .notificationType(request.notificationType().name())
                 .fromEmail(StringUtils.defaultIfBlank(request.fromEmail(), awsSesProperties.getFromEmail()).trim())
                 .fromName(StringUtils.defaultIfBlank(request.fromName().trim(), awsSesProperties.getFromName()))
                 .replyTo(normalizeOptionalEmail(request.replyTo()))
@@ -171,24 +174,19 @@ public class CompanyEmailService {
         }
     }
 
-    private String resolveAndValidateNotificationType(String notificationType) {
-        if (notificationType == null || notificationType.isBlank()) {
-            return NotificationType.DEFAULT.name();
-        }
-
-        String normalized = notificationType.trim().toUpperCase(Locale.ROOT);
-
-        boolean validNotificationType = Arrays.stream(NotificationType.values())
-                .anyMatch(type -> type.name().equals(normalized));
-
-        if (!validNotificationType) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de notificação inválido: " + notificationType);
-        }
-
-        return normalized;
-    }
 
     private String normalizeOptionalEmail(String email) {
         return (email != null && !email.isBlank()) ? email.trim() : null;
+    }
+
+    public List<EmailType> getEmailTypes() {
+        return Arrays.stream(NotificationType.values())
+                .filter(e-> !e.getInternal())
+                .map(e-> EmailType.builder()
+                        .type(e.name())
+                        .description(e.getHumanDescription())
+                        .build()
+                )
+                .toList();
     }
 }

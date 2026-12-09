@@ -35,6 +35,7 @@ public class PaymentTransactionMapper {
                 .cardBrand(entity.getCardBrand())
                 .nsuAuthorization(entity.getNsuAuthorization())
                 .notes(entity.getNotes())
+                .status(entity.getStatus())
                 .createdAt(entity.getCreatedAt())
                 .build();
     }

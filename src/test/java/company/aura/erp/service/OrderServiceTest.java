@@ -9,6 +9,8 @@ import org.springframework.mock.web.MockMultipartFile;
 
 import company.aura.erp.entity.*;
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.OrderItemStatus;
+import company.aura.erp.enums.OrderShippingStatus;
 import company.aura.erp.enums.OrderStatus;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.ReceivableOriginType;
@@ -69,9 +71,6 @@ class OrderServiceTest {
     @Mock
     private CommissionService commissionService;
 
-    @Mock
-    private ServiceOrderService serviceOrderService;
-
     @InjectMocks
     private OrderService orderService;
 
@@ -130,6 +129,7 @@ class OrderServiceTest {
                 .unitPrice(BigDecimal.valueOf(50.00))
                 .discountAmount(BigDecimal.ZERO)
                 .totalPrice(BigDecimal.valueOf(50.00))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.saveInitialItems(eq(request), any(OrderEntity.class))).thenReturn(List.of(item));
@@ -184,6 +184,7 @@ class OrderServiceTest {
                 .grossWeightKg(BigDecimal.valueOf(4.5))
                 .netWeightKg(BigDecimal.valueOf(4.0))
                 .shippingNotes("Coleta manhã")
+                .status(OrderShippingStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.saveInitialShipping(eq(request), any(OrderEntity.class))).thenReturn(savedShippingEntity);
@@ -197,6 +198,7 @@ class OrderServiceTest {
                 .unitPrice(BigDecimal.valueOf(30.00))
                 .discountAmount(BigDecimal.ZERO)
                 .totalPrice(BigDecimal.valueOf(60.00))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.saveInitialItems(eq(request), any(OrderEntity.class))).thenReturn(List.of(item));
@@ -230,6 +232,7 @@ class OrderServiceTest {
                 .unitPrice(BigDecimal.valueOf(30.00))
                 .discountAmount(BigDecimal.valueOf(5.00))
                 .totalPrice(BigDecimal.valueOf(55.00))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.createItem(request, sampleOrder)).thenReturn(savedItem);
@@ -283,6 +286,7 @@ class OrderServiceTest {
                 .discountAmount(BigDecimal.valueOf(5.00))
                 .totalPrice(BigDecimal.valueOf(70.00))
                 .professionalId(8L)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.updateOrderItem(sampleOrder, 201L, request)).thenReturn(updatedItem);
@@ -333,6 +337,7 @@ class OrderServiceTest {
                 .id(10L)
                 .orderId(100L)
                 .trackingCode("TR123456789BR")
+                .status(OrderShippingStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(savedShipping);
@@ -343,6 +348,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(BigDecimal.valueOf(100.00))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -390,6 +396,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(BigDecimal.valueOf(15.00))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -433,6 +440,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(BigDecimal.valueOf(15.00))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -529,6 +537,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.SERVICE)
                 .totalPrice(BigDecimal.valueOf(150.00))
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -572,6 +581,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.SERVICE)
                 .totalPrice(BigDecimal.valueOf(150.00))
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -854,6 +864,7 @@ class OrderServiceTest {
                 .id(300L)
                 .orderId(100L)
                 .trackingCode("TRACK123")
+                .status(OrderShippingStatus.ACTIVE)
                 .build();
 
         when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(order));
@@ -1132,6 +1143,7 @@ class OrderServiceTest {
                 .discountAmount(new BigDecimal("10.00"))
                 .totalPrice(new BigDecimal("90.00"))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         OrderItemEntity item2 = OrderItemEntity.builder()
                 .id(202L)
@@ -1140,6 +1152,7 @@ class OrderServiceTest {
                 .discountAmount(new BigDecimal("5.00"))
                 .totalPrice(new BigDecimal("45.00"))
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -1222,6 +1235,7 @@ class OrderServiceTest {
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(new BigDecimal("100.00"))
                 .stockDeducted(true)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
@@ -1251,7 +1265,7 @@ class OrderServiceTest {
         ReceivableResponse existingLinked = ReceivableResponse.builder()
                 .id(400L).orderId(100L).status(ReceivableStatus.PAID).amount(new BigDecimal("100.00")).build();
         OrderItemEntity item = OrderItemEntity.builder()
-                .id(201L).orderId(100L).itemType(CatalogItemType.SERVICE).totalPrice(new BigDecimal("100.00")).build();
+                .id(201L).orderId(100L).itemType(CatalogItemType.SERVICE).totalPrice(new BigDecimal("100.00")).status(OrderItemStatus.ACTIVE).build();
 
         when(orderShippingService.upsertShippingOnClose(100L, request)).thenReturn(null);
         when(orderItemService.closeItem(100L)).thenReturn(List.of(item));
@@ -1278,6 +1292,7 @@ class OrderServiceTest {
                 .orderId(100L)
                 .itemType(CatalogItemType.PHYSICAL)
                 .totalPrice(new BigDecimal("100.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         when(orderItemService.findOrderItems(100L)).thenReturn(List.of(item));
 
@@ -1321,6 +1336,7 @@ class OrderServiceTest {
                 .orderId(100L)
                 .itemType(CatalogItemType.SERVICE)
                 .totalPrice(new BigDecimal("85.00"))
+                .status(OrderItemStatus.ACTIVE)
                 .build();
         when(orderItemService.findOrderItems(100L)).thenReturn(List.of(item));
 
@@ -1355,22 +1371,22 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("DELETE /api/orders/{id} — Deve excluir pedido em aberto e suas dependências com sucesso")
+    @DisplayName("DELETE /api/orders/{id} — Deve excluir logicamente o pedido e suas dependências com sucesso")
     void shouldDeleteOpenOrderSuccessfully() {
         when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
         when(orderInvoiceService.findInvoicesByOrderId(100L, companyId)).thenReturn(Collections.emptyList());
-        when(serviceOrderService.existsByOrderId(100L, companyId)).thenReturn(false);
         when(commissionService.hasNonPendingEntriesForOrder(100L, companyId)).thenReturn(false);
-        when(receivedService.hasNonCanceledReceivablesForOrder(100L, companyId)).thenReturn(false);
 
         orderService.deleteOrder(100L, companyId);
 
-        verify(serviceOrderService).existsByOrderId(100L, companyId);
         verify(commissionService).hasNonPendingEntriesForOrder(100L, companyId);
-        verify(receivedService).hasNonCanceledReceivablesForOrder(100L, companyId);
         verify(orderItemService).deleteAllByOrderId(100L);
         verify(orderShippingService).deleteShipping(100L);
-        verify(orderRepository).delete(sampleOrder);
+        verify(commissionService).deleteEntriesForOrder(100L, companyId);
+        verify(receivedService).deleteOrderReceivablesAndTransactions(100L, companyId);
+        assertEquals(OrderStatus.DELETED, sampleOrder.getStatus());
+        verify(orderRepository).save(sampleOrder);
+        verify(orderRepository, never()).delete(any());
     }
 
     @Test
@@ -1383,24 +1399,7 @@ class OrderServiceTest {
         );
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
-        verify(orderRepository, never()).delete(any());
-    }
-
-    @Test
-    @DisplayName("DELETE /api/orders/{id} — Deve lançar HTTP 422 ao tentar excluir pedido que não está aberto")
-    void shouldThrow422WhenDeletingNonOpenOrder() {
-        sampleOrder.setStatus(OrderStatus.COMPLETED);
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.deleteOrder(100L, companyId)
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verify(serviceOrderService, never()).existsByOrderId(any(), any());
-        verify(commissionService, never()).hasNonPendingEntriesForOrder(any(), any());
-        verify(receivedService, never()).hasNonCanceledReceivablesForOrder(any(), any());
-        verify(orderRepository, never()).delete(any());
+        verify(orderRepository, never()).save(any());
     }
 
     @Test
@@ -1416,27 +1415,8 @@ class OrderServiceTest {
         );
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verify(serviceOrderService, never()).existsByOrderId(any(), any());
         verify(commissionService, never()).hasNonPendingEntriesForOrder(any(), any());
-        verify(receivedService, never()).hasNonCanceledReceivablesForOrder(any(), any());
-        verify(orderRepository, never()).delete(any());
-    }
-
-    @Test
-    @DisplayName("DELETE /api/orders/{id} — Deve lançar HTTP 422 quando pedido aberto estiver vinculado a uma ordem de serviço")
-    void shouldThrow422WhenDeletingOrderLinkedToServiceOrder() {
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-        when(orderInvoiceService.findInvoicesByOrderId(100L, companyId)).thenReturn(Collections.emptyList());
-        when(serviceOrderService.existsByOrderId(100L, companyId)).thenReturn(true);
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.deleteOrder(100L, companyId)
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verify(commissionService, never()).hasNonPendingEntriesForOrder(any(), any());
-        verify(receivedService, never()).hasNonCanceledReceivablesForOrder(any(), any());
-        verify(orderRepository, never()).delete(any());
+        verify(orderRepository, never()).save(any());
     }
 
     @Test
@@ -1444,7 +1424,6 @@ class OrderServiceTest {
     void shouldThrow422WhenDeletingOrderWithNonPendingCommission() {
         when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
         when(orderInvoiceService.findInvoicesByOrderId(100L, companyId)).thenReturn(Collections.emptyList());
-        when(serviceOrderService.existsByOrderId(100L, companyId)).thenReturn(false);
         when(commissionService.hasNonPendingEntriesForOrder(100L, companyId)).thenReturn(true);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -1452,141 +1431,7 @@ class OrderServiceTest {
         );
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verify(receivedService, never()).hasNonCanceledReceivablesForOrder(any(), any());
-        verify(orderRepository, never()).delete(any());
-    }
-
-    @Test
-    @DisplayName("DELETE /api/orders/{id} — Deve lançar HTTP 422 quando pedido aberto possuir cobrança não cancelada")
-    void shouldThrow422WhenDeletingOrderWithNonCanceledReceivables() {
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-        when(orderInvoiceService.findInvoicesByOrderId(100L, companyId)).thenReturn(Collections.emptyList());
-        when(serviceOrderService.existsByOrderId(100L, companyId)).thenReturn(false);
-        when(commissionService.hasNonPendingEntriesForOrder(100L, companyId)).thenReturn(false);
-        when(receivedService.hasNonCanceledReceivablesForOrder(100L, companyId)).thenReturn(true);
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.deleteOrder(100L, companyId)
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
         verify(orderItemService, never()).deleteAllByOrderId(any());
-        verify(orderRepository, never()).delete(any());
-    }
-
-    @Test
-    @DisplayName("POST /api/orders/{id}/cancel — Deve cancelar pedido fechado, cobranças, comissões e itens com sucesso")
-    void shouldCancelClosedOrderSuccessfully() {
-        sampleOrder.setStatus(OrderStatus.COMPLETED);
-        OrderItemEntity item = OrderItemEntity.builder()
-                .id(201L)
-                .orderId(100L)
-                .itemType(CatalogItemType.PHYSICAL)
-                .totalPrice(new BigDecimal("100.00"))
-                .stockDeducted(false)
-                .build();
-        ReceivableResponse canceledReceivable = ReceivableResponse.builder()
-                .id(500L)
-                .orderId(100L)
-                .status(ReceivableStatus.CANCELED)
-                .pendingAmount(BigDecimal.ZERO)
-                .build();
-
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-        when(orderInvoiceService.findInvoicesByOrderId(100L, companyId)).thenReturn(Collections.emptyList());
-        when(orderItemService.cancelItems(100L)).thenReturn(List.of(item));
-        when(orderRepository.save(any(OrderEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(partnerRepository.findNameByIdAndCompanyId(partnerId, companyId)).thenReturn(Optional.of("Cliente Teste"));
-        when(receivedService.findReceivableResponses(100L)).thenReturn(List.of(canceledReceivable));
-        when(orderShippingService.findByOrderId(100L)).thenReturn(Optional.empty());
-
-        OrderResponse response = orderService.cancelOrder(100L, companyId);
-
-        assertNotNull(response);
-        assertEquals(OrderStatus.CANCELED, response.getStatus());
-        assertEquals("Cliente Teste", response.getCustomerName());
-        assertEquals(1, response.getItems().size());
-        assertFalse(response.getItems().get(0).getStockDeducted());
-        assertEquals(1, response.getReceivables().size());
-        assertEquals(ReceivableStatus.CANCELED, response.getReceivables().get(0).getStatus());
-        verify(commissionService).cancelEntriesForOrder(100L, companyId);
-        verify(receivedService).cancelOrderReceivablesAndTransactions(100L, companyId);
-        verify(orderItemService).cancelItems(100L);
-        verify(orderRepository).save(sampleOrder);
-    }
-
-    @Test
-    @DisplayName("POST /api/orders/{id}/cancel — Deve lançar HTTP 404 quando pedido não for encontrado")
-    void shouldThrow404WhenCancelingNonExistentOrder() {
-        when(orderRepository.findByIdAndCompanyId(999L, companyId)).thenReturn(Optional.empty());
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.cancelOrder(999L, companyId)
-        );
-
-        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
-    }
-
-    @Test
-    @DisplayName("POST /api/orders/{id}/cancel — Deve lançar HTTP 422 quando pedido já estiver cancelado")
-    void shouldThrow422WhenCancelingAlreadyCanceledOrder() {
-        sampleOrder.setStatus(OrderStatus.CANCELED);
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.cancelOrder(100L, companyId)
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verifyNoInteractions(commissionService);
-    }
-
-    @Test
-    @DisplayName("POST /api/orders/{id}/cancel — Deve lançar HTTP 422 quando pedido ainda estiver aberto")
-    void shouldThrow422WhenCancelingOpenOrder() {
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.cancelOrder(100L, companyId)
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verifyNoInteractions(commissionService);
-    }
-
-    @Test
-    @DisplayName("POST /api/orders/{id}/cancel — Deve lançar HTTP 422 quando pedido possuir nota fiscal vinculada")
-    void shouldThrow422WhenCancelingOrderWithLinkedInvoices() {
-        sampleOrder.setStatus(OrderStatus.COMPLETED);
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-        when(orderInvoiceService.findInvoicesByOrderId(100L, companyId)).thenReturn(List.of(
-                OrderInvoiceResponse.builder().id(1L).orderId(100L).invoiceId(200L).build()
-        ));
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.cancelOrder(100L, companyId)
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verifyNoInteractions(commissionService);
-    }
-
-    @Test
-    @DisplayName("POST /api/orders/{id}/cancel — Deve propagar HTTP 422 quando comissão do pedido não estiver pendente")
-    void shouldThrow422WhenCancelingOrderWithNonPendingCommission() {
-        sampleOrder.setStatus(OrderStatus.COMPLETED);
-        when(orderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleOrder));
-        when(orderInvoiceService.findInvoicesByOrderId(100L, companyId)).thenReturn(Collections.emptyList());
-        doThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Comissão não pendente"))
-                .when(commissionService).cancelEntriesForOrder(100L, companyId);
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                orderService.cancelOrder(100L, companyId)
-        );
-
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
-        verify(receivedService, never()).cancelOrderReceivablesAndTransactions(any(), any());
-        verify(orderItemService, never()).cancelItems(any());
         verify(orderRepository, never()).save(any());
     }
 }

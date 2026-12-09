@@ -3,6 +3,7 @@ package company.aura.erp.service;
 import company.aura.erp.dto.email.CompanyEmailCreateRequest;
 import company.aura.erp.dto.email.CompanyEmailResponse;
 import company.aura.erp.dto.email.CompanyEmailUpdateRequest;
+import company.aura.erp.dto.email.EmailType;
 import company.aura.erp.entity.CompanyEmailConfigEntity;
 import company.aura.erp.enums.CompanyEmailConfigStatus;
 import company.aura.erp.modules.email.config.AwsSesProperties;
@@ -43,16 +44,16 @@ class CompanyEmailServiceTest {
     private CompanyEmailService companyEmailService;
 
     @Test
-    @DisplayName("Deve criar configuração padrão (DEFAULT) quando notificationType for nulo ou em branco")
-    void shouldCreateDefaultConfigWhenNotificationTypeIsBlank() {
+    @DisplayName("Deve criar configuração de e-mail para INSTALLMENT_NOTIFY normalizando campos")
+    void shouldCreateInstallmentNotifyConfigSuccessfully() {
         CompanyEmailCreateRequest request = new CompanyEmailCreateRequest(
-                "   ",
+                NotificationType.INSTALLMENT_NOTIFY,
                 " contato@empresa.com ",
                 " Empresa Teste ",
                 " suporte@empresa.com "
         );
 
-        when(companyEmailConfigRepository.existsByCompanyIdAndNotificationType(10L, "DEFAULT")).thenReturn(false);
+        when(companyEmailConfigRepository.existsByCompanyIdAndNotificationType(10L, "INSTALLMENT_NOTIFY")).thenReturn(false);
         when(companyEmailConfigRepository.save(any(CompanyEmailConfigEntity.class))).thenAnswer(invocation -> {
             CompanyEmailConfigEntity entity = invocation.getArgument(0);
             entity.setId(1L);
@@ -63,7 +64,7 @@ class CompanyEmailServiceTest {
 
         assertEquals(1L, response.getId());
         assertEquals(10L, response.getCompanyId());
-        assertEquals("DEFAULT", response.getNotificationType());
+        assertEquals("INSTALLMENT_NOTIFY", response.getNotificationType());
         assertEquals("contato@empresa.com", response.getFromEmail());
         assertEquals("Empresa Teste", response.getFromName());
         assertEquals("suporte@empresa.com", response.getReplyTo());
@@ -71,15 +72,15 @@ class CompanyEmailServiceTest {
 
         ArgumentCaptor<CompanyEmailConfigEntity> captor = ArgumentCaptor.forClass(CompanyEmailConfigEntity.class);
         verify(companyEmailConfigRepository).save(captor.capture());
-        assertEquals("DEFAULT", captor.getValue().getNotificationType());
+        assertEquals("INSTALLMENT_NOTIFY", captor.getValue().getNotificationType());
         assertEquals(CompanyEmailConfigStatus.ACTIVE, captor.getValue().getStatus());
     }
 
     @Test
-    @DisplayName("Deve criar configuração específica normalizando notificationType para maiúsculas")
+    @DisplayName("Deve criar configuração específica para INVOICE_LINKED ignorando replyTo em branco")
     void shouldCreateSpecificNotificationTypeConfig() {
         CompanyEmailCreateRequest request = new CompanyEmailCreateRequest(
-                "invoice_linked",
+                NotificationType.INVOICE_LINKED,
                 "fiscal@empresa.com",
                 "Fiscal Empresa",
                 " "
@@ -104,14 +105,14 @@ class CompanyEmailServiceTest {
     @DisplayName("Deve usar fromEmail padrão do AwsSesProperties quando fromEmail da requisição for em branco")
     void shouldUseDefaultFromEmailFromAwsSesPropertiesWhenBlank() {
         CompanyEmailCreateRequest request = new CompanyEmailCreateRequest(
-                "DEFAULT",
+                NotificationType.INSTALLMENT_NOTIFY,
                 " ",
                 "Empresa Teste",
                 null
         );
 
         when(awsSesProperties.getFromEmail()).thenReturn("noreply@aurasistemas.com.br");
-        when(companyEmailConfigRepository.existsByCompanyIdAndNotificationType(10L, "DEFAULT")).thenReturn(false);
+        when(companyEmailConfigRepository.existsByCompanyIdAndNotificationType(10L, "INSTALLMENT_NOTIFY")).thenReturn(false);
         when(companyEmailConfigRepository.save(any(CompanyEmailConfigEntity.class))).thenAnswer(invocation -> {
             CompanyEmailConfigEntity entity = invocation.getArgument(0);
             entity.setId(3L);
@@ -130,7 +131,7 @@ class CompanyEmailServiceTest {
     @DisplayName("Deve lançar CONFLICT 409 ao criar configuração duplicada para o mesmo tipo")
     void shouldThrowConflictWhenCreatingDuplicateConfig() {
         CompanyEmailCreateRequest request = new CompanyEmailCreateRequest(
-                "INSTALLMENT_NOTIFY",
+                NotificationType.INSTALLMENT_NOTIFY,
                 "cobranca@empresa.com",
                 "Cobrança",
                 null
@@ -146,10 +147,10 @@ class CompanyEmailServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar BAD_REQUEST 400 ao criar com notificationType inválido")
-    void shouldThrowBadRequestWhenNotificationTypeIsInvalid() {
+    @DisplayName("Deve lançar UNPROCESSABLE_CONTENT 422 ao criar com notificationType interno")
+    void shouldThrowUnprocessableWhenNotificationTypeIsInternal() {
         CompanyEmailCreateRequest request = new CompanyEmailCreateRequest(
-                "UNKNOWN_TYPE",
+                NotificationType.FORGOT_PASSWORD,
                 "contato@empresa.com",
                 "Empresa",
                 null
@@ -158,7 +159,7 @@ class CompanyEmailServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> companyEmailService.create(request, 10L));
 
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
         verifyNoInteractions(companyEmailConfigRepository);
     }
 
@@ -166,7 +167,7 @@ class CompanyEmailServiceTest {
     @DisplayName("Deve lançar CONFLICT 409 quando companyId for nulo")
     void shouldThrowConflictWhenCompanyIdIsNull() {
         CompanyEmailCreateRequest request = new CompanyEmailCreateRequest(
-                "DEFAULT",
+                NotificationType.INSTALLMENT_NOTIFY,
                 "contato@empresa.com",
                 "Empresa",
                 null
@@ -185,7 +186,7 @@ class CompanyEmailServiceTest {
         CompanyEmailConfigEntity existing = CompanyEmailConfigEntity.builder()
                 .id(5L)
                 .companyId(10L)
-                .notificationType("DEFAULT")
+                .notificationType("INSTALLMENT_NOTIFY")
                 .fromEmail("antigo@empresa.com")
                 .fromName("Antigo")
                 .replyTo("antigo-reply@empresa.com")
@@ -193,7 +194,7 @@ class CompanyEmailServiceTest {
                 .build();
 
         CompanyEmailUpdateRequest request = new CompanyEmailUpdateRequest(
-                "INVOICE_LINKED",
+                NotificationType.INVOICE_LINKED,
                 "fiscal@empresa.com",
                 "Fiscal",
                 null
@@ -218,14 +219,14 @@ class CompanyEmailServiceTest {
         CompanyEmailConfigEntity existing = CompanyEmailConfigEntity.builder()
                 .id(5L)
                 .companyId(10L)
-                .notificationType("DEFAULT")
+                .notificationType("INSTALLMENT_NOTIFY")
                 .fromEmail("contato@empresa.com")
                 .fromName("Empresa")
                 .status(CompanyEmailConfigStatus.ACTIVE)
                 .build();
 
         CompanyEmailUpdateRequest request = new CompanyEmailUpdateRequest(
-                "INVOICE_LINKED",
+                NotificationType.INVOICE_LINKED,
                 "fiscal@empresa.com",
                 "Fiscal",
                 null
@@ -247,7 +248,7 @@ class CompanyEmailServiceTest {
         CompanyEmailConfigEntity existing = CompanyEmailConfigEntity.builder()
                 .id(3L)
                 .companyId(10L)
-                .notificationType("DEFAULT")
+                .notificationType("INSTALLMENT_NOTIFY")
                 .fromEmail("contato@empresa.com")
                 .fromName("Empresa")
                 .status(CompanyEmailConfigStatus.ACTIVE)
@@ -283,28 +284,28 @@ class CompanyEmailServiceTest {
         CompanyEmailConfigEntity entity = CompanyEmailConfigEntity.builder()
                 .id(1L)
                 .companyId(10L)
-                .notificationType("DEFAULT")
+                .notificationType("INVOICE_LINKED")
                 .fromEmail("contato@empresa.com")
                 .fromName("Empresa")
                 .status(CompanyEmailConfigStatus.ACTIVE)
                 .build();
 
         when(companyEmailConfigRepository.searchByCompanyId(
-                10L, "contato", "DEFAULT", CompanyEmailConfigStatus.ACTIVE, pageable
+                10L, "contato", "INVOICE_LINKED", CompanyEmailConfigStatus.ACTIVE, pageable
         )).thenReturn(new PageImpl<>(List.of(entity), pageable, 1));
 
         Page<CompanyEmailResponse> page = companyEmailService.list(
-                " contato ", "default", CompanyEmailConfigStatus.ACTIVE, 10L, pageable
+                " contato ", NotificationType.INVOICE_LINKED, CompanyEmailConfigStatus.ACTIVE, 10L, pageable
         );
 
         assertEquals(1, page.getTotalElements());
-        assertEquals("DEFAULT", page.getContent().get(0).getNotificationType());
+        assertEquals("INVOICE_LINKED", page.getContent().get(0).getNotificationType());
         assertEquals("contato@empresa.com", page.getContent().get(0).getFromEmail());
     }
 
     @Test
-    @DisplayName("Deve resolver configuração ativa priorizando tipo específico sobre DEFAULT")
-    void shouldResolveActiveConfigPrioritizingSpecificOverDefault() {
+    @DisplayName("Deve resolver configuração ativa para o tipo específico")
+    void shouldResolveActiveConfigForSpecificType() {
         CompanyEmailConfigEntity specific = CompanyEmailConfigEntity.builder()
                 .id(10L)
                 .companyId(1L)
@@ -314,45 +315,14 @@ class CompanyEmailServiceTest {
                 .status(CompanyEmailConfigStatus.ACTIVE)
                 .build();
 
-        CompanyEmailConfigEntity defaultCfg = CompanyEmailConfigEntity.builder()
-                .id(11L)
-                .companyId(1L)
-                .notificationType("DEFAULT")
-                .fromEmail("contato@empresa.com")
-                .fromName("Contato")
-                .status(CompanyEmailConfigStatus.ACTIVE)
-                .build();
-
         when(companyEmailConfigRepository.findActiveConfigsForNotification(
-                1L, List.of("INVOICE_LINKED", "DEFAULT"), CompanyEmailConfigStatus.ACTIVE
-        )).thenReturn(List.of(defaultCfg, specific));
+                1L, List.of("INVOICE_LINKED"), CompanyEmailConfigStatus.ACTIVE
+        )).thenReturn(List.of(specific));
 
         Optional<CompanyEmailConfigEntity> resolved = companyEmailService.resolveActiveConfig(1L, NotificationType.INVOICE_LINKED);
 
         assertTrue(resolved.isPresent());
         assertEquals("INVOICE_LINKED", resolved.get().getNotificationType());
-    }
-
-    @Test
-    @DisplayName("Deve fazer fallback para DEFAULT quando tipo específico não existir")
-    void shouldFallbackToDefaultWhenSpecificConfigDoesNotExist() {
-        CompanyEmailConfigEntity defaultCfg = CompanyEmailConfigEntity.builder()
-                .id(11L)
-                .companyId(1L)
-                .notificationType("DEFAULT")
-                .fromEmail("contato@empresa.com")
-                .fromName("Contato")
-                .status(CompanyEmailConfigStatus.ACTIVE)
-                .build();
-
-        when(companyEmailConfigRepository.findActiveConfigsForNotification(
-                1L, List.of("INSTALLMENT_NOTIFY", "DEFAULT"), CompanyEmailConfigStatus.ACTIVE
-        )).thenReturn(List.of(defaultCfg));
-
-        Optional<CompanyEmailConfigEntity> resolved = companyEmailService.resolveActiveConfig(1L, NotificationType.INSTALLMENT_NOTIFY);
-
-        assertTrue(resolved.isPresent());
-        assertEquals("DEFAULT", resolved.get().getNotificationType());
     }
 
     @Test
@@ -364,9 +334,20 @@ class CompanyEmailServiceTest {
         verifyNoInteractions(companyEmailConfigRepository);
 
         when(companyEmailConfigRepository.findActiveConfigsForNotification(
-                1L, List.of("INSTALLMENT_NOTIFY", "DEFAULT"), CompanyEmailConfigStatus.ACTIVE
+                1L, List.of("INSTALLMENT_NOTIFY"), CompanyEmailConfigStatus.ACTIVE
         )).thenReturn(Collections.emptyList());
 
         assertTrue(companyEmailService.resolveActiveConfig(1L, NotificationType.INSTALLMENT_NOTIFY).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Deve listar apenas tipos de e-mail não internos")
+    void shouldReturnOnlyNonInternalEmailTypes() {
+        List<EmailType> types = companyEmailService.getEmailTypes();
+
+        assertEquals(2, types.size());
+        assertTrue(types.stream().anyMatch(t -> "INSTALLMENT_NOTIFY".equals(t.getType())));
+        assertTrue(types.stream().anyMatch(t -> "INVOICE_LINKED".equals(t.getType())));
+        assertFalse(types.stream().anyMatch(t -> "FORGOT_PASSWORD".equals(t.getType())));
     }
 }

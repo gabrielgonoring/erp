@@ -9,6 +9,7 @@ import company.aura.erp.entity.OrderItemEntity;
 import company.aura.erp.entity.ServiceOrderItemEntity;
 import company.aura.erp.enums.CatalogItemType;
 import company.aura.erp.enums.CollaboratorStatus;
+import company.aura.erp.enums.OrderItemStatus;
 import company.aura.erp.repository.CatalogItemRepository;
 import company.aura.erp.repository.CollaboratorRepository;
 import company.aura.erp.repository.OrderItemRepository;
@@ -44,46 +45,6 @@ public class OrderItemService {
         return items;
     }
 
-    public List<OrderItemEntity> saveItemsFromServiceOrder(List<ServiceOrderItemEntity> serviceOrderItems, OrderEntity savedOrder) {
-        log.info("saveItemsFromServiceOrder() - START - orderId={}, totalItems={}",
-                savedOrder != null ? savedOrder.getId() : null,
-                serviceOrderItems != null ? serviceOrderItems.size() : 0);
-
-        if (serviceOrderItems == null || serviceOrderItems.isEmpty()) {
-            return List.of();
-        }
-
-        List<OrderItemEntity> items = serviceOrderItems.stream()
-                .map(soItem -> {
-                    BigDecimal discount = soItem.getDiscountAmount() != null ? soItem.getDiscountAmount() : BigDecimal.ZERO;
-                    BigDecimal totalPrice = soItem.getTotalPrice();
-                    if (totalPrice == null) {
-                        totalPrice = soItem.getQuantity().multiply(soItem.getUnitPrice()).subtract(discount);
-                        if (totalPrice.compareTo(BigDecimal.ZERO) < 0) {
-                            totalPrice = BigDecimal.ZERO;
-                        }
-                    }
-
-                    OrderItemEntity item = OrderItemEntity.builder()
-                            .orderId(savedOrder.getId())
-                            .catalogItemId(soItem.getCatalogItemId())
-                            .itemType(soItem.getItemType())
-                            .description(soItem.getDescription())
-                            .quantity(soItem.getQuantity())
-                            .unitPrice(soItem.getUnitPrice())
-                            .discountAmount(discount)
-                            .totalPrice(totalPrice)
-                            .professionalId(soItem.getProfessionalId())
-                            .stockDeducted(false)
-                            .build();
-                    return orderItemRepository.save(item);
-                })
-                .toList();
-
-        log.info("saveItemsFromServiceOrder() - END - orderId={}, savedCount={}",
-                savedOrder != null ? savedOrder.getId() : null, items.size());
-        return items;
-    }
 
     public OrderItemEntity createItem(OrderItemCreateRequest itemRequest, OrderEntity order) {
         log.info("createItem() - START - orderId={}, catalogItemId={}, professionalId={}",
@@ -116,6 +77,7 @@ public class OrderItemService {
                 .totalPrice(totalPrice)
                 .professionalId(itemRequest.getProfessionalId())
                 .stockDeducted(false)
+                .status(OrderItemStatus.ACTIVE)
                 .build();
 
         OrderItemEntity saved = orderItemRepository.save(item);
@@ -184,28 +146,17 @@ public class OrderItemService {
     public void deleteItem(Long orderId, Long itemId) {
         log.info("deleteItem() - START - orderId={}, itemId={}", orderId, itemId);
         OrderItemEntity item = findOrderItem(orderId, itemId);
-        orderItemRepository.delete(item);
+        item.setStatus(OrderItemStatus.DELETED);
+        orderItemRepository.save(item);
         log.info("deleteItem() - END - orderId={}, itemId={}", orderId, itemId);
     }
 
     public void deleteAllByOrderId(Long orderId) {
         log.info("deleteAllByOrderId() - START - orderId={}", orderId);
-        orderItemRepository.deleteByOrderId(orderId);
+        orderItemRepository.updateStatusByOrderId(orderId,OrderItemStatus.DELETED);
         log.info("deleteAllByOrderId() - END - orderId={}", orderId);
     }
 
-    public List<OrderItemEntity> cancelItems(Long orderId) {
-        log.info("cancelItems() - START - orderId={}", orderId);
-        List<OrderItemEntity> items = findOrderItems(orderId);
-        for (OrderItemEntity item : items) {
-            if (Boolean.TRUE.equals(item.getStockDeducted())) {
-                item.setStockDeducted(false);
-                orderItemRepository.save(item);
-            }
-        }
-        log.info("cancelItems() - END - orderId={}, itemsCount={}", orderId, items.size());
-        return items;
-    }
 
     public List<OrderItemEntity> closeItem(Long orderId) {
         log.info("closeItem() - START - orderId={}", orderId);
@@ -242,7 +193,7 @@ public class OrderItemService {
 
     public List<OrderItemEntity> findOrderItems(Long orderId) {
         log.info("findOrderItems() - START - orderId={}", orderId);
-        List<OrderItemEntity> items = orderItemRepository.findByOrderId(orderId);
+        List<OrderItemEntity> items = orderItemRepository.findByOrderIdAndStatus(orderId, OrderItemStatus.ACTIVE);
         log.info("findOrderItems() - END - orderId={}, totalItems={}", orderId, items.size());
         return items;
     }

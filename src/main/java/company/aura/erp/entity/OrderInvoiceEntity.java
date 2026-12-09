@@ -1,6 +1,7 @@
 package company.aura.erp.entity;
 
 import company.aura.erp.enums.InvoicePurpose;
+import company.aura.erp.enums.OrderInvoiceStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -47,6 +48,10 @@ public class OrderInvoiceEntity {
 
     @Column(name = "notes", length = 255)
     private String notes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private OrderInvoiceStatus status;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

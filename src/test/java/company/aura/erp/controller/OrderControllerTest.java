@@ -361,26 +361,6 @@ class OrderControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/orders/{id}/cancel — Deve cancelar pedido fechado e retornar HTTP 200")
-    void shouldCancelClosedOrder() {
-        OrderResponse responseDto = new OrderResponse(
-                1L, 10L, 5L, OrderStatus.CANCELED,
-                BigDecimal.ZERO, BigDecimal.valueOf(100.00), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(100.00),
-                null, LocalDateTime.now(), LocalDateTime.now(), LocalDateTime.now(), Collections.emptyList(), Collections.emptyList()
-        );
-
-        when(orderService.cancelOrder(1L, 10L)).thenReturn(responseDto);
-
-        ResponseEntity<OrderResponse> response = orderController.cancelOrder(1L, userPrincipal);
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(responseDto, response.getBody());
-        assertEquals(OrderStatus.CANCELED, response.getBody().getStatus());
-        verify(orderService).cancelOrder(1L, 10L);
-    }
-
-
-    @Test
     @DisplayName("OrderCloseRequest — Deve falhar na validação por anotação quando discountAmount for negativo")
     void shouldFailValidationWhenDiscountAmountIsNegative() {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();

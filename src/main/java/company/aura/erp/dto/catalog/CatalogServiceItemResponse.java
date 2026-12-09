@@ -1,26 +1,21 @@
 package company.aura.erp.dto.catalog;
 
-import company.aura.erp.entity.CatalogServiceItemEntity;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
-public record CatalogServiceItemResponse(
-        Long catalogItemId,
-        String lc116ServiceCode,
-        String cityTaxCode,
-        BigDecimal issRate,
-        Boolean issWithheld
-) {
-    public static CatalogServiceItemResponse fromEntity(CatalogServiceItemEntity entity) {
-        if (entity == null) {
-            return null;
-        }
-        return new CatalogServiceItemResponse(
-                entity.getCatalogItemId(),
-                entity.getLc116ServiceCode(),
-                entity.getCityTaxCode(),
-                entity.getIssRate(),
-                entity.getIssWithheld()
-        );
-    }
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class CatalogServiceItemResponse {
+
+    private Long catalogItemId;
+    private String lc116ServiceCode;
+    private String cityTaxCode;
+    private BigDecimal issRate;
+    private Boolean issWithheld;
 }

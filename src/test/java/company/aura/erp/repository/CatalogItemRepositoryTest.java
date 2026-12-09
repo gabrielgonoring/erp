@@ -5,6 +5,7 @@ import company.aura.erp.entity.CatalogItemEntity;
 import company.aura.erp.entity.CatalogPhysicalItemEntity;
 import company.aura.erp.enums.CatalogItemStatus;
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.CatalogPhysicalItemStatus;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,37 +64,37 @@ class CatalogItemRepositoryTest {
         assertEquals(3, allPage.getTotalElements());
         assertEquals(2, allPage.getTotalPages());
         assertEquals(2, allPage.getContent().size());
-        assertEquals(noCode.getId(), allPage.getContent().get(0).id());
-        assertNull(allPage.getContent().get(0).internalCode());
-        assertEquals(new BigDecimal("45.90"), allPage.getContent().get(0).unitPrice());
-        assertEquals("Cabo HDMI 2m", allPage.getContent().get(0).description());
-        assertEquals("UN", allPage.getContent().get(0).unitOfMeasure());
+        assertEquals(noCode.getId(), allPage.getContent().get(0).getId());
+        assertNull(allPage.getContent().get(0).getInternalCode());
+        assertEquals(new BigDecimal("45.90"), allPage.getContent().get(0).getUnitPrice());
+        assertEquals("Cabo HDMI 2m", allPage.getContent().get(0).getDescription());
+        assertEquals("UN", allPage.getContent().get(0).getUnitOfMeasure());
 
         // Filtro por descrição (case-insensitive)
         Page<CatalogItemSearchResponse> byDescription = catalogItemRepository.searchSimplified(
                 companyId, "monitor", PageRequest.of(0, 20)
         );
         assertEquals(1, byDescription.getTotalElements());
-        assertEquals(monitor.getId(), byDescription.getContent().get(0).id());
-        assertEquals("EXT-MON-01", byDescription.getContent().get(0).internalCode());
-        assertEquals(new BigDecimal("1500.00"), byDescription.getContent().get(0).unitPrice());
-        assertEquals("Monitor Gamer 27", byDescription.getContent().get(0).description());
-        assertEquals("UN", byDescription.getContent().get(0).unitOfMeasure());
+        assertEquals(monitor.getId(), byDescription.getContent().get(0).getId());
+        assertEquals("EXT-MON-01", byDescription.getContent().get(0).getInternalCode());
+        assertEquals(new BigDecimal("1500.00"), byDescription.getContent().get(0).getUnitPrice());
+        assertEquals("Monitor Gamer 27", byDescription.getContent().get(0).getDescription());
+        assertEquals("UN", byDescription.getContent().get(0).getUnitOfMeasure());
 
         // Filtro por internalCode / id externo (case-insensitive)
         Page<CatalogItemSearchResponse> byExternalId = catalogItemRepository.searchSimplified(
                 companyId, "srv-cons", PageRequest.of(0, 20)
         );
         assertEquals(1, byExternalId.getTotalElements());
-        assertEquals(service.getId(), byExternalId.getContent().get(0).id());
-        assertEquals("HR", byExternalId.getContent().get(0).unitOfMeasure());
+        assertEquals(service.getId(), byExternalId.getContent().get(0).getId());
+        assertEquals("HR", byExternalId.getContent().get(0).getUnitOfMeasure());
 
         // Filtro por id interno
         Page<CatalogItemSearchResponse> byId = catalogItemRepository.searchSimplified(
                 companyId, String.valueOf(noCode.getId()), PageRequest.of(0, 20)
         );
         assertEquals(1, byId.getTotalElements());
-        assertEquals(noCode.getId(), byId.getContent().get(0).id());
+        assertEquals(noCode.getId(), byId.getContent().get(0).getId());
     }
 
     @Test
@@ -169,6 +170,7 @@ class CatalogItemRepositoryTest {
                 .ncm("84716052")
                 .defaultCfop("5102")
                 .gtinEan(gtinEan)
+                .status(CatalogPhysicalItemStatus.ACTIVE)
                 .build();
 
         item.setPhysicalItem(physical);

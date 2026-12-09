@@ -2,10 +2,12 @@ package company.aura.erp.service;
 
 import company.aura.erp.dto.company.CompanyResponse;
 import company.aura.erp.dto.invoice.InvoiceResponse;
+import company.aura.erp.dto.invoice.ResolvedInvoicePartner;
 import company.aura.erp.dto.partner.PartnerCreateRequest;
 import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
+import company.aura.erp.enums.InvoiceStatus;
 import company.aura.erp.mapper.InvoiceMapper;
 import company.aura.erp.mapper.PartnerMapper;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
@@ -59,11 +61,13 @@ public class InvoiceService {
 
         validateUniqueAccessKey(accessKey, currentUser);
 
-        Long partnerId = resolveOrCreatePartnerId(parsedXml, currentUser);
+        ResolvedInvoicePartner invoicePartner = resolveInvoicePartner(parsedXml, currentUser);
+
+        Long partnerId = resolveOrCreatePartnerId(invoicePartner, currentUser);
 
         UploadedInvoice uploadedInvoice = uploadInvoiceOnBucket(accessKey, xmlFile, pdfFile, currentUser);
 
-        InvoiceEntity saved = saveInvoiceInDatabase(partnerId, parsedXml, uploadedInvoice, currentUser);
+        InvoiceEntity saved = saveInvoiceInDatabase(partnerId, invoicePartner, parsedXml, uploadedInvoice, currentUser);
 
         InvoiceResponse response = InvoiceMapper.fromEntity(saved);
 
@@ -76,7 +80,7 @@ public class InvoiceService {
     public LoadedInvoiceXml loadAndParseXml(Long invoiceId, Long companyId) {
         log.info("loadAndParseXml() - START - invoiceId={}, companyId={}", invoiceId, companyId);
 
-        InvoiceEntity invoice = findOwnedInvoice(invoiceId, companyId);
+        InvoiceEntity invoice = getInvoice(invoiceId, companyId);
         String xmlUrl = invoice.getXmlUrl();
         if (StringUtils.isBlank(xmlUrl)) {
             log.warn("loadAndParseXml() - WARN - XML URL absent for invoiceId={}, companyId={}", invoiceId, companyId);
@@ -96,7 +100,7 @@ public class InvoiceService {
     public String getPdfUrl(Long invoiceId, UserPrincipal currentUser) {
         log.info("getPdfUrl() - START - invoiceId={}, companyId={}", invoiceId, currentUser.getCompanyId());
 
-        InvoiceEntity invoice = findOwnedInvoice(invoiceId, currentUser.getCompanyId());
+        InvoiceEntity invoice = getInvoice(invoiceId, currentUser.getCompanyId());
 
         String pdfUrl = invoice.getPdfUrl();
         if (pdfUrl == null || pdfUrl.isBlank()) {
@@ -112,7 +116,7 @@ public class InvoiceService {
     public String getXmlUrl(Long invoiceId, UserPrincipal currentUser) {
         log.info("getXmlUrl() - START - invoiceId={}, companyId={}", invoiceId, currentUser.getCompanyId());
 
-        InvoiceEntity invoice = findOwnedInvoice(invoiceId, currentUser.getCompanyId());
+        InvoiceEntity invoice = getInvoice(invoiceId, currentUser.getCompanyId());
 
         String xmlUrl = invoice.getXmlUrl();
         if (xmlUrl == null || xmlUrl.isBlank()) {
@@ -128,13 +132,17 @@ public class InvoiceService {
     public InvoiceResponse findById(Long id, Long companyId) {
         log.info("findById() - START - id={}, companyId={}", id, companyId);
 
-        InvoiceEntity invoice = invoiceRepository.findByIdAndCompanyId(id, companyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nota fiscal não encontrada com ID: " + id));
+        InvoiceEntity invoice = getInvoice(id, companyId);
 
         InvoiceResponse response = InvoiceMapper.fromEntity(invoice);
 
         log.info("findById() - END - id={}, companyId={}", id, companyId);
         return response;
+    }
+
+    private InvoiceEntity getInvoice(Long id, Long companyId) {
+        return invoiceRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nota fiscal não encontrada com ID: " + id));
     }
 
     public Page<InvoiceResponse> list(
@@ -160,15 +168,6 @@ public class InvoiceService {
         return responses;
     }
 
-    private InvoiceEntity findOwnedInvoice(Long invoiceId, Long companyId) {
-        InvoiceEntity invoice = invoiceRepository.findById(invoiceId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nota fiscal não encontrada com ID: " + invoiceId));
-
-        if (!invoice.getCompanyId().equals(companyId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A nota fiscal informada não pertence à empresa do usuário logado.");
-        }
-        return invoice;
-    }
 
     private void validateExternalInvoiceInputs(MultipartFile xmlFile, MultipartFile danfePdf, UserPrincipal currentUser) {
         log.info("validateExternalInvoiceInputs() - START - companyId={}", currentUser != null ? currentUser.getCompanyId() : null);
@@ -183,27 +182,28 @@ public class InvoiceService {
         log.info("validateExternalInvoiceInputs() - END - companyId={}", currentUser != null ? currentUser.getCompanyId() : null);
     }
 
-    private Long resolveOrCreatePartnerId(ParsedInvoiceXml parsedXml, UserPrincipal currentUser) {
+    private Long resolveOrCreatePartnerId(ResolvedInvoicePartner resolved, UserPrincipal currentUser) {
         Long companyId = currentUser.getCompanyId();
-        ResolvedInvoicePartner resolved = resolveInvoicePartner(parsedXml, currentUser);
+
         InvoicePartnerData partnerData = resolved.partnerData();
         boolean isInbound = resolved.inbound();
 
         if (partnerData == null || !PartnerMapper.hasValidDocument(partnerData.getDocument())) {
             log.warn("resolveOrCreatePartnerId() - WARN - Partner in XML cannot be identified - companyId={}, isInbound={}", companyId, isInbound);
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não foi possível identificar o parceiro no XML da nota fiscal (CPF/CNPJ ausente ou inválido).");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não foi possível identificar o parceiro no XML da nota fiscal (CPF/CNPJ ausente ou inválido).");
         }
 
         String normalizedDoc = PartnerMapper.normalizeDocument(partnerData.getDocument());
         Optional<PartnerResponse> existingPartner = partnerService.findByDocumentAndCompanyId(normalizedDoc, companyId);
         if (existingPartner.isPresent()) {
-            log.info("resolveOrCreatePartnerId() - Partner found - partnerId={}, document={}, companyId={}", existingPartner.get().id(), normalizedDoc, companyId);
-            return existingPartner.get().id();
+            PartnerResponse partner = existingPartner.get();
+            ensurePartnerRoles(isInbound, partner, companyId, normalizedDoc);
+            return partner.id();
         }
 
         if (StringUtils.isBlank(partnerData.getName())) {
             log.warn("resolveOrCreatePartnerId() - WARN - Partner name missing in XML - document={}, companyId={}", normalizedDoc, companyId);
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Não foi possível cadastrar o parceiro a partir do XML da nota fiscal (nome ausente).");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não foi possível cadastrar o parceiro a partir do XML da nota fiscal (nome ausente).");
         }
 
         PartnerCreateRequest partnerRequest = isInbound
@@ -214,6 +214,14 @@ public class InvoiceService {
 
         log.info("resolveOrCreatePartnerId() - Partner created - partnerId={}, isCustomer={}, isSupplier={}, document={}, companyId={}", createdPartner.id(), createdPartner.isCustomer(), createdPartner.isSupplier(), createdPartner.document(), companyId);
         return createdPartner.id();
+    }
+
+    private void ensurePartnerRoles(boolean isInbound, PartnerResponse partner, Long companyId, String normalizedDoc) {
+        boolean missingRole = isInbound ? !Boolean.TRUE.equals(partner.isSupplier()) : !Boolean.TRUE.equals(partner.isCustomer());
+        if (missingRole) {
+            partnerService.ensureRole(partner.id(), companyId, !isInbound, isInbound);
+        }
+        log.info("resolveOrCreatePartnerId() - Partner found - partnerId={}, document={}, companyId={}, roleUpdated={}", partner.id(), normalizedDoc, companyId, missingRole);
     }
 
     private ResolvedInvoicePartner resolveInvoicePartner(ParsedInvoiceXml parsedXml, UserPrincipal currentUser) {
@@ -233,11 +241,18 @@ public class InvoiceService {
         String recipientDoc = recipient != null ? PartnerMapper.normalizeDocument(recipient.getDocument()) : null;
 
         if (StringUtils.isNotBlank(ownCompanyCnpj)) {
-            if (emitter != null && ownCompanyCnpj.equals(emitterDoc)) {
-                return new ResolvedInvoicePartner(recipient, operationInbound);
+            boolean emitterIsOwnCompany = emitter != null && ownCompanyCnpj.equals(emitterDoc);
+            boolean recipientIsOwnCompany = recipient != null && ownCompanyCnpj.equals(recipientDoc);
+
+            if (emitterIsOwnCompany && !recipientIsOwnCompany) {
+                return new ResolvedInvoicePartner(recipient, false);
             }
-            if (recipient != null && ownCompanyCnpj.equals(recipientDoc)) {
+            if (recipientIsOwnCompany && !emitterIsOwnCompany) {
                 return new ResolvedInvoicePartner(emitter, true);
+            }
+            if (emitterIsOwnCompany) {
+                InvoicePartnerData partnerData = operationInbound ? emitter : recipient;
+                return new ResolvedInvoicePartner(partnerData, operationInbound);
             }
         }
 
@@ -286,7 +301,7 @@ public class InvoiceService {
             return;
         }
         String trimmedKey = accessKey.trim();
-        if (invoiceRepository.existsByCompanyIdAndAccessKey(currentUser.getCompanyId(), trimmedKey)) {
+        if (invoiceRepository.existsByCompanyIdAndAccessKeyAndStatusNotIn(currentUser.getCompanyId(), trimmedKey, List.of(InvoiceStatus.DELETED.toString()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe uma nota fiscal cadastrada com a chave de acesso: " + trimmedKey);
         }
     }
@@ -326,13 +341,26 @@ public class InvoiceService {
         }
     }
 
-    private void deleteFileOnBucket(String xmlKey) {
-        try {
-            r2Service.delete(xmlKey);
-        } catch (Exception ex) {
-            log.warn("deleteFileOnBucket() - ERROR - Error when delete file in bucket - key: {}, error: {}", xmlKey, ex.getMessage());
+    @Transactional
+    public void deleteInvoice(Long id, UserPrincipal userPrincipal) {
+        log.info("deleteInvoice() - START - id={}, companyId={}", id, userPrincipal.getCompanyId());
+        InvoiceEntity invoice = getInvoice(id, userPrincipal.getCompanyId());
+
+        if (invoiceRepository.isLinkedToOrder(id)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é permitido apagar uma nota fiscal que esteja vinculada a um pedido");
         }
+
+        invoice.setStatus(InvoiceStatus.DELETED.name());
+
+        r2Service.deleteByUrl(invoice.getXmlUrl());
+        r2Service.deleteByUrl(invoice.getPdfUrl());
+
+        invoiceRepository.save(invoice);
+        log.info("deleteInvoice() - END - id={}, companyId={}", id, userPrincipal.getCompanyId());
     }
+
+
+
 
     public record LoadedInvoiceXml(InvoiceEntity invoice, ParsedInvoiceXml parsedXml) {
     }
@@ -340,17 +368,16 @@ public class InvoiceService {
     private record UploadedInvoice(String xmlUrl, String pdfUrl) {
     }
 
-    private record ResolvedInvoicePartner(InvoicePartnerData partnerData, boolean inbound) {
-    }
 
     private InvoiceEntity saveInvoiceInDatabase(
             Long partnerId,
+            ResolvedInvoicePartner invoicePartner,
             ParsedInvoiceXml parsedXml,
             UploadedInvoice uploadedInvoice,
             UserPrincipal currentUser
     ) {
         log.info("saveInvoiceInDatabase() - START - partnerId={}, companyId={}", partnerId, currentUser.getCompanyId());
-        InvoiceEntity entity = buildInvoiceEntity(currentUser, partnerId, parsedXml, uploadedInvoice.xmlUrl(), uploadedInvoice.pdfUrl());
+        InvoiceEntity entity = buildInvoiceEntity(currentUser, partnerId, invoicePartner, parsedXml, uploadedInvoice.xmlUrl(), uploadedInvoice.pdfUrl());
         InvoiceEntity saved = invoiceRepository.save(entity);
         log.info("saveInvoiceInDatabase() - END - invoiceId={}", saved.getId());
         return saved;
@@ -361,4 +388,11 @@ public class InvoiceService {
         return r2Service.getFileUrl(fileKey);
     }
 
+    private void deleteFileOnBucket(String key) {
+        try {
+            r2Service.delete(key);
+        } catch (Exception ex) {
+            log.warn("deleteFileOnBucket() - ERROR - Error when delete file in bucket - key: {}, error: {}", key, ex.getMessage());
+        }
+    }
 }

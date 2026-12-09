@@ -1,16 +1,18 @@
 package company.aura.erp.service;
 
 import company.aura.erp.dto.order.*;
+import company.aura.erp.dto.partner.PartnerResponse;
 import company.aura.erp.entity.PartnerEntity;
 import company.aura.erp.entity.PaymentTransactionEntity;
 import company.aura.erp.entity.ReceivableEntity;
 import company.aura.erp.enums.PartnerStatus;
+import company.aura.erp.enums.PayableStatus;
 import company.aura.erp.enums.PaymentMethod;
+import company.aura.erp.enums.PaymentTransactionStatus;
 import company.aura.erp.enums.PaymentTransactionType;
 import company.aura.erp.enums.ReceivableOriginType;
 import company.aura.erp.enums.ReceivableStatus;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
-import company.aura.erp.repository.PartnerRepository;
 import company.aura.erp.repository.PaymentTransactionRepository;
 import company.aura.erp.repository.ReceivableRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -51,7 +53,7 @@ class ReceivedServiceTest {
     private PaymentTransactionRepository paymentTransactionRepository;
 
     @Mock
-    private PartnerRepository partnerRepository;
+    private PartnerService partnerService;
 
     @Mock
     private CloudflareR2Service r2Service;
@@ -60,6 +62,10 @@ class ReceivedServiceTest {
     private ReceivedService receivedService;
 
     private static final Long COMPANY_ID = 10L;
+    private static final List<PaymentTransactionStatus> IGNORED_STATUSES = List.of(
+            PaymentTransactionStatus.DELETED,
+            PaymentTransactionStatus.CANCELED
+    );
 
     @Test
     @DisplayName("Deve processar recebíveis com sucesso criando parcelas e transações para as pagas")
@@ -127,7 +133,8 @@ class ReceivedServiceTest {
                 .paymentUrl("https://pay.aura/1")
                 .build();
 
-        when(receivableRepository.findByOrderId(100L)).thenReturn(List.of(receivable));
+        when(receivableRepository.findByOrderIdAndStatusNotIn(100L, List.of(ReceivableStatus.DELETED)))
+                .thenReturn(List.of(receivable));
 
         List<ReceivableResponse> responses = receivedService.findReceivableResponses(100L);
 
@@ -161,7 +168,8 @@ class ReceivedServiceTest {
                 .status(ReceivableStatus.PARTIALLY_PAID)
                 .build();
 
-        when(receivableRepository.findByServiceOrderId(200L)).thenReturn(List.of(receivable));
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+                .thenReturn(List.of(receivable));
 
         List<ReceivableResponse> responses = receivedService.findReceivableResponsesByServiceOrderId(200L);
 
@@ -201,7 +209,8 @@ class ReceivedServiceTest {
                 .status(ReceivableStatus.PENDING)
                 .build();
 
-        when(receivableRepository.findByServiceOrderId(200L)).thenReturn(List.of(receivable1, receivable2));
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+                .thenReturn(List.of(receivable1, receivable2));
         when(receivableRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
         List<ReceivableResponse> responses = receivedService.linkServiceOrderReceivablesToOrder(200L, 500L);
@@ -219,7 +228,8 @@ class ReceivedServiceTest {
     @Test
     @DisplayName("linkServiceOrderReceivablesToOrder — Deve retornar lista vazia quando a OS não possuir recebíveis")
     void shouldReturnEmptyListWhenServiceOrderHasNoReceivablesToLink() {
-        when(receivableRepository.findByServiceOrderId(200L)).thenReturn(Collections.emptyList());
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+                .thenReturn(Collections.emptyList());
 
         List<ReceivableResponse> responses = receivedService.linkServiceOrderReceivablesToOrder(200L, 500L);
 
@@ -247,7 +257,7 @@ class ReceivedServiceTest {
         );
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(Collections.emptyList());
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(Collections.emptyList());
         when(paymentTransactionRepository.save(any(PaymentTransactionEntity.class))).thenAnswer(inv -> {
             PaymentTransactionEntity t = inv.getArgument(0);
             t.setId(20L);
@@ -288,6 +298,7 @@ class ReceivedServiceTest {
                 .receivableId(1L)
                 .transactionType(PaymentTransactionType.PAYMENT)
                 .amountPaid(BigDecimal.valueOf(40.00))
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
 
         PaymentTransactionRequest request = new PaymentTransactionRequest(
@@ -295,7 +306,7 @@ class ReceivedServiceTest {
         );
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(List.of(prevTx));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(List.of(prevTx));
         when(paymentTransactionRepository.save(any(PaymentTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -327,7 +338,7 @@ class ReceivedServiceTest {
         );
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(Collections.emptyList());
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(Collections.emptyList());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 receivedService.payReceivable(COMPANY_ID, 1L, request)
@@ -457,7 +468,7 @@ class ReceivedServiceTest {
                 .build();
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(Collections.emptyList());
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(Collections.emptyList());
         when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ReceivableResponse response = receivedService.cancelReceivable(COMPANY_ID, 1L);
@@ -507,7 +518,7 @@ class ReceivedServiceTest {
         when(r2Service.upload(eq(file), eq("payment-files/10/1"))).thenReturn("key-123");
         when(r2Service.getFileUrl("key-123")).thenReturn("http://r2/boleto.pdf");
         when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(Collections.emptyList());
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(Collections.emptyList());
 
         ReceivableResponse response = receivedService.uploadPaymentFile(COMPANY_ID, 1L, file, "CODE-999");
 
@@ -767,10 +778,11 @@ class ReceivedServiceTest {
                 .amountPaid(BigDecimal.valueOf(100.00))
                 .paymentMethod(PaymentMethod.PIX)
                 .paidAt(now)
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(List.of(tx));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(List.of(tx));
 
         ReceivableResponse response = receivedService.findById(COMPANY_ID, 1L);
 
@@ -795,7 +807,7 @@ class ReceivedServiceTest {
         assertEquals("Segunda parcela", response.getNotes());
         assertEquals(1, response.getTransactions().size());
         verify(receivableRepository).findByIdAndCompanyId(1L, COMPANY_ID);
-        verify(paymentTransactionRepository).findByReceivableId(1L);
+        verify(paymentTransactionRepository).findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES);
     }
 
     @Test
@@ -808,7 +820,7 @@ class ReceivedServiceTest {
         );
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
-        verify(paymentTransactionRepository, never()).findByReceivableId(any());
+        verify(paymentTransactionRepository, never()).findByReceivableIdAndStatusNotIn(any(), anyCollection());
     }
 
     @Test
@@ -860,13 +872,14 @@ class ReceivedServiceTest {
                 .amountPaid(BigDecimal.valueOf(100.00))
                 .paymentMethod(PaymentMethod.PIX)
                 .paidAt(LocalDateTime.now())
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(8L, COMPANY_ID, PartnerStatus.DELETED.name()))
-                .thenReturn(Optional.of(partner));
+        when(partnerService.findActiveByIdAndCompanyId(8L, COMPANY_ID))
+                .thenReturn(Optional.of(PartnerResponse.fromEntity(partner)));
         when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(List.of(tx));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(List.of(tx));
 
         ReceivableResponse response = receivedService.updateReceivable(COMPANY_ID, 1L, request);
 
@@ -950,7 +963,7 @@ class ReceivedServiceTest {
                 .build();
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(partnerRepository.findByIdAndCompanyIdAndStatusNot(999L, COMPANY_ID, PartnerStatus.DELETED.name()))
+        when(partnerService.findActiveByIdAndCompanyId(999L, COMPANY_ID))
                 .thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -983,6 +996,7 @@ class ReceivedServiceTest {
                 .amountPaid(BigDecimal.valueOf(100.00))
                 .paymentMethod(PaymentMethod.PIX)
                 .paidAt(originalPaidAt)
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
 
         PaymentTransactionUpdateRequest request = PaymentTransactionUpdateRequest.builder()
@@ -994,10 +1008,10 @@ class ReceivedServiceTest {
                 .build();
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(paymentTransactionRepository.findByIdAndReceivableIdAndCompanyId(20L, 1L, COMPANY_ID))
+        when(paymentTransactionRepository.findByIdAndReceivableIdAndCompanyIdAndStatusNotIn(20L, 1L, COMPANY_ID, IGNORED_STATUSES))
                 .thenReturn(Optional.of(tx));
         when(paymentTransactionRepository.save(any(PaymentTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(List.of(tx));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(List.of(tx));
 
         ReceivableResponse response = receivedService.updatePaymentTransaction(COMPANY_ID, 1L, 20L, request);
 
@@ -1049,7 +1063,7 @@ class ReceivedServiceTest {
                 .build();
 
         when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
-        when(paymentTransactionRepository.findByIdAndReceivableIdAndCompanyId(999L, 1L, COMPANY_ID))
+        when(paymentTransactionRepository.findByIdAndReceivableIdAndCompanyIdAndStatusNotIn(999L, 1L, COMPANY_ID, IGNORED_STATUSES))
                 .thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -1061,28 +1075,8 @@ class ReceivedServiceTest {
     }
 
     @Test
-    @DisplayName("hasNonCanceledReceivablesForOrder — Deve retornar true quando existir cobrança não cancelada para o pedido")
-    void shouldReturnTrueWhenNonCanceledReceivableExistsForOrder() {
-        when(receivableRepository.existsByOrderIdAndCompanyIdAndStatusNot(100L, COMPANY_ID, ReceivableStatus.CANCELED))
-                .thenReturn(true);
-
-        assertTrue(receivedService.hasNonCanceledReceivablesForOrder(100L, COMPANY_ID));
-        verify(receivableRepository).existsByOrderIdAndCompanyIdAndStatusNot(100L, COMPANY_ID, ReceivableStatus.CANCELED);
-    }
-
-    @Test
-    @DisplayName("hasNonCanceledReceivablesForOrder — Deve retornar false quando não existir cobrança ativa para o pedido")
-    void shouldReturnFalseWhenNoNonCanceledReceivableExistsForOrder() {
-        when(receivableRepository.existsByOrderIdAndCompanyIdAndStatusNot(100L, COMPANY_ID, ReceivableStatus.CANCELED))
-                .thenReturn(false);
-
-        assertFalse(receivedService.hasNonCanceledReceivablesForOrder(100L, COMPANY_ID));
-        verify(receivableRepository).existsByOrderIdAndCompanyIdAndStatusNot(100L, COMPANY_ID, ReceivableStatus.CANCELED);
-    }
-
-    @Test
-    @DisplayName("cancelOrderReceivablesAndTransactions — Deve excluir transações (estornos antes de pagamentos) e cancelar recebíveis")
-    void shouldCancelOrderReceivablesAndDeleteTransactionsPhysically() {
+    @DisplayName("deleteOrderReceivablesAndTransactions — Deve marcar transações como DELETED e excluir logicamente recebíveis")
+    void shouldDeleteOrderReceivablesAndSoftDeleteTransactions() {
         ReceivableEntity receivable1 = ReceivableEntity.builder()
                 .id(1L)
                 .orderId(100L)
@@ -1106,6 +1100,7 @@ class ReceivedServiceTest {
                 .companyId(COMPANY_ID)
                 .transactionType(PaymentTransactionType.PAYMENT)
                 .refundedTransactionId(null)
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
         PaymentTransactionEntity refundTx = PaymentTransactionEntity.builder()
                 .id(11L)
@@ -1113,27 +1108,87 @@ class ReceivedServiceTest {
                 .companyId(COMPANY_ID)
                 .transactionType(PaymentTransactionType.REFUND)
                 .refundedTransactionId(10L)
+                .status(PaymentTransactionStatus.ACTIVE)
                 .build();
 
-        when(receivableRepository.findByOrderId(100L)).thenReturn(List.of(receivable1, receivable2));
-        when(paymentTransactionRepository.findByReceivableId(1L)).thenReturn(List.of(paymentTx, refundTx));
-        when(paymentTransactionRepository.findByReceivableId(2L)).thenReturn(Collections.emptyList());
+        when(receivableRepository.findByOrderIdAndStatusNotIn(100L, List.of(ReceivableStatus.DELETED)))
+                .thenReturn(List.of(receivable1, receivable2));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(List.of(paymentTx, refundTx));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(2L, IGNORED_STATUSES)).thenReturn(Collections.emptyList());
 
-        receivedService.cancelOrderReceivablesAndTransactions(100L, COMPANY_ID);
+        receivedService.deleteOrderReceivablesAndTransactions(100L, COMPANY_ID);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<PaymentTransactionEntity>> txCaptor = ArgumentCaptor.forClass(List.class);
-        verify(paymentTransactionRepository).deleteAll(txCaptor.capture());
+        verify(paymentTransactionRepository).saveAll(txCaptor.capture());
         List<PaymentTransactionEntity> deletedTxs = txCaptor.getValue();
         assertEquals(2, deletedTxs.size());
-        assertEquals(11L, deletedTxs.get(0).getId());
-        assertEquals(10L, deletedTxs.get(1).getId());
+        assertEquals(PaymentTransactionStatus.DELETED, deletedTxs.get(0).getStatus());
+        assertEquals(PaymentTransactionStatus.DELETED, deletedTxs.get(1).getStatus());
+        verify(paymentTransactionRepository, never()).deleteAll(anyList());
 
-        assertEquals(ReceivableStatus.CANCELED, receivable1.getStatus());
-        assertEquals(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), receivable1.getPendingAmount());
-        assertEquals(ReceivableStatus.CANCELED, receivable2.getStatus());
-        assertEquals(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), receivable2.getPendingAmount());
+        assertEquals(ReceivableStatus.DELETED, receivable1.getStatus());
+        assertEquals(ReceivableStatus.DELETED, receivable2.getStatus());
         verify(receivableRepository).saveAll(List.of(receivable1, receivable2));
+    }
+
+    @Test
+    @DisplayName("payReceivable — Deve ignorar transações DELETED e CANCELED no cálculo do saldo pago e na resposta")
+    void shouldIgnoreDeletedAndCanceledTransactionsInPaymentCalculationAndResponse() {
+        ReceivableEntity receivable = ReceivableEntity.builder()
+                .id(1L)
+                .orderId(100L)
+                .originType(ReceivableOriginType.ORDER)
+                .companyId(COMPANY_ID)
+                .partnerId(5L)
+                .installmentNumber(1)
+                .amount(BigDecimal.valueOf(100.00))
+                .pendingAmount(BigDecimal.valueOf(60.00))
+                .status(ReceivableStatus.PARTIALLY_PAID)
+                .build();
+
+        PaymentTransactionEntity activeTx = PaymentTransactionEntity.builder()
+                .id(10L)
+                .receivableId(1L)
+                .transactionType(PaymentTransactionType.PAYMENT)
+                .amountPaid(BigDecimal.valueOf(40.00))
+                .status(PaymentTransactionStatus.ACTIVE)
+                .build();
+        PaymentTransactionEntity deletedTx = PaymentTransactionEntity.builder()
+                .id(11L)
+                .receivableId(1L)
+                .transactionType(PaymentTransactionType.PAYMENT)
+                .amountPaid(BigDecimal.valueOf(50.00))
+                .status(PaymentTransactionStatus.DELETED)
+                .build();
+        PaymentTransactionEntity canceledTx = PaymentTransactionEntity.builder()
+                .id(12L)
+                .receivableId(1L)
+                .transactionType(PaymentTransactionType.PAYMENT)
+                .amountPaid(BigDecimal.valueOf(50.00))
+                .status(PaymentTransactionStatus.CANCELED)
+                .build();
+
+        PaymentTransactionRequest request = new PaymentTransactionRequest(
+                BigDecimal.valueOf(60.00), PaymentMethod.PIX, null, null, null, "Quitação"
+        );
+
+        when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES))
+                .thenReturn(List.of(activeTx, deletedTx, canceledTx));
+        when(paymentTransactionRepository.save(any(PaymentTransactionEntity.class))).thenAnswer(inv -> {
+            PaymentTransactionEntity saved = inv.getArgument(0);
+            saved.setId(20L);
+            return saved;
+        });
+        when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ReceivableResponse response = receivedService.payReceivable(COMPANY_ID, 1L, request);
+
+        assertEquals(ReceivableStatus.PAID, response.getStatus());
+        assertEquals(0, BigDecimal.valueOf(100.00).compareTo(response.getPaidAmount()));
+        assertEquals(2, response.getTransactions().size());
+        assertTrue(response.getTransactions().stream().allMatch(tx -> tx.getId().equals(10L) || tx.getId().equals(20L)));
     }
 
     @Test
@@ -1156,7 +1211,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .build();
 
-        when(receivableRepository.findByServiceOrderId(200L))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
                 .thenReturn(List.of(pendingReceivable, alreadyCanceledReceivable));
 
         receivedService.cancelServiceOrderReceivables(200L, COMPANY_ID);
@@ -1178,7 +1233,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .build();
 
-        when(receivableRepository.findByServiceOrderId(200L))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
                 .thenReturn(List.of(alreadyCanceledReceivable));
 
         receivedService.cancelServiceOrderReceivables(200L, COMPANY_ID);
@@ -1206,7 +1261,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.valueOf(50.00))
                 .build();
 
-        when(receivableRepository.findByServiceOrderId(200L))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
                 .thenReturn(List.of(paidReceivable, pendingReceivable));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -1230,7 +1285,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.valueOf(40.00))
                 .build();
 
-        when(receivableRepository.findByServiceOrderId(200L))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
                 .thenReturn(List.of(partiallyPaidReceivable));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -1239,5 +1294,179 @@ class ReceivedServiceTest {
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
         verify(receivableRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("deletePaymentTransaction — Deve marcar única transação como DELETED e voltar recebível para PENDING")
+    void shouldDeleteOnlyPaymentTransactionAndRevertReceivableToPending() {
+        ReceivableEntity receivable = ReceivableEntity.builder()
+                .id(1L)
+                .companyId(COMPANY_ID)
+                .partnerId(5L)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(BigDecimal.ZERO)
+                .status(ReceivableStatus.PAID)
+                .build();
+
+        PaymentTransactionEntity tx = PaymentTransactionEntity.builder()
+                .id(20L)
+                .receivableId(1L)
+                .companyId(COMPANY_ID)
+                .transactionType(PaymentTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("100.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PaymentTransactionStatus.ACTIVE)
+                .build();
+
+        when(paymentTransactionRepository.findByIdAndCompanyId(20L, COMPANY_ID)).thenReturn(Optional.of(tx));
+        when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
+        when(paymentTransactionRepository.save(any(PaymentTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(Collections.emptyList());
+        when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ReceivableResponse response = receivedService.deletePaymentTransaction(COMPANY_ID, 20L);
+
+        assertEquals(PaymentTransactionStatus.DELETED, tx.getStatus());
+        assertEquals(ReceivableStatus.PENDING, response.getStatus());
+        assertEquals(0, new BigDecimal("100.00").compareTo(response.getPendingAmount()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(response.getPaidAmount()));
+        assertTrue(response.getTransactions().isEmpty());
+        verify(paymentTransactionRepository).save(tx);
+        verify(receivableRepository).save(receivable);
+    }
+
+    @Test
+    @DisplayName("deletePaymentTransaction — Deve recalcular recebível para PARTIALLY_PAID quando restarem outras transações")
+    void shouldDeleteOneOfMultiplePaymentTransactionsAndSetPartiallyPaid() {
+        ReceivableEntity receivable = ReceivableEntity.builder()
+                .id(1L)
+                .companyId(COMPANY_ID)
+                .partnerId(5L)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(BigDecimal.ZERO)
+                .status(ReceivableStatus.PAID)
+                .build();
+
+        PaymentTransactionEntity remainingTx = PaymentTransactionEntity.builder()
+                .id(10L)
+                .receivableId(1L)
+                .companyId(COMPANY_ID)
+                .transactionType(PaymentTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("40.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PaymentTransactionStatus.ACTIVE)
+                .build();
+
+        PaymentTransactionEntity txToDelete = PaymentTransactionEntity.builder()
+                .id(20L)
+                .receivableId(1L)
+                .companyId(COMPANY_ID)
+                .transactionType(PaymentTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("60.00"))
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentTransactionStatus.ACTIVE)
+                .build();
+
+        when(paymentTransactionRepository.findByIdAndCompanyId(20L, COMPANY_ID)).thenReturn(Optional.of(txToDelete));
+        when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
+        when(paymentTransactionRepository.save(any(PaymentTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(List.of(remainingTx));
+        when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ReceivableResponse response = receivedService.deletePaymentTransaction(COMPANY_ID, 20L);
+
+        assertEquals(PaymentTransactionStatus.DELETED, txToDelete.getStatus());
+        assertEquals(ReceivableStatus.PARTIALLY_PAID, response.getStatus());
+        assertEquals(0, new BigDecimal("60.00").compareTo(response.getPendingAmount()));
+        assertEquals(0, new BigDecimal("40.00").compareTo(response.getPaidAmount()));
+        assertEquals(1, response.getTransactions().size());
+        assertEquals(10L, response.getTransactions().get(0).getId());
+    }
+
+    @Test
+    @DisplayName("deletePaymentTransaction — Deve recalcular recebível para PAID ao excluir transação de estorno (REFUND)")
+    void shouldDeleteRefundTransactionAndUpdateReceivableToPaid() {
+        ReceivableEntity receivable = ReceivableEntity.builder()
+                .id(1L)
+                .companyId(COMPANY_ID)
+                .partnerId(5L)
+                .amount(new BigDecimal("100.00"))
+                .pendingAmount(new BigDecimal("20.00"))
+                .status(ReceivableStatus.PARTIALLY_PAID)
+                .build();
+
+        PaymentTransactionEntity paymentTx = PaymentTransactionEntity.builder()
+                .id(10L)
+                .receivableId(1L)
+                .companyId(COMPANY_ID)
+                .transactionType(PaymentTransactionType.PAYMENT)
+                .amountPaid(new BigDecimal("100.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PaymentTransactionStatus.ACTIVE)
+                .build();
+
+        PaymentTransactionEntity refundToDelete = PaymentTransactionEntity.builder()
+                .id(21L)
+                .receivableId(1L)
+                .companyId(COMPANY_ID)
+                .transactionType(PaymentTransactionType.REFUND)
+                .amountPaid(new BigDecimal("20.00"))
+                .paymentMethod(PaymentMethod.PIX)
+                .status(PaymentTransactionStatus.ACTIVE)
+                .build();
+
+        when(paymentTransactionRepository.findByIdAndCompanyId(21L, COMPANY_ID)).thenReturn(Optional.of(refundToDelete));
+        when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
+        when(paymentTransactionRepository.save(any(PaymentTransactionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(paymentTransactionRepository.findByReceivableIdAndStatusNotIn(1L, IGNORED_STATUSES)).thenReturn(List.of(paymentTx));
+        when(receivableRepository.save(any(ReceivableEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ReceivableResponse response = receivedService.deletePaymentTransaction(COMPANY_ID, 21L);
+
+        assertEquals(PaymentTransactionStatus.DELETED, refundToDelete.getStatus());
+        assertEquals(ReceivableStatus.PAID, response.getStatus());
+        assertEquals(0, BigDecimal.ZERO.compareTo(response.getPendingAmount()));
+        assertEquals(0, new BigDecimal("100.00").compareTo(response.getPaidAmount()));
+    }
+
+    @Test
+    @DisplayName("deletePaymentTransaction — Deve lançar NOT_FOUND quando transação não existir")
+    void shouldThrowNotFoundWhenDeletingMissingPaymentTransaction() {
+        when(paymentTransactionRepository.findByIdAndCompanyId(999L, COMPANY_ID)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                receivedService.deletePaymentTransaction(COMPANY_ID, 999L)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(paymentTransactionRepository, never()).save(any());
+        verify(receivableRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("deletePaymentTransaction — Deve lançar UNPROCESSABLE_ENTITY quando recebível estiver cancelado ou excluído")
+    void shouldThrowUnprocessableEntityWhenDeletingTransactionOfCanceledReceivable() {
+        PaymentTransactionEntity tx = PaymentTransactionEntity.builder()
+                .id(20L)
+                .receivableId(1L)
+                .companyId(COMPANY_ID)
+                .status(PaymentTransactionStatus.ACTIVE)
+                .build();
+        ReceivableEntity receivable = ReceivableEntity.builder()
+                .id(1L)
+                .companyId(COMPANY_ID)
+                .status(ReceivableStatus.CANCELED)
+                .build();
+
+        when(paymentTransactionRepository.findByIdAndCompanyId(20L, COMPANY_ID)).thenReturn(Optional.of(tx));
+        when(receivableRepository.findByIdAndCompanyId(1L, COMPANY_ID)).thenReturn(Optional.of(receivable));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                receivedService.deletePaymentTransaction(COMPANY_ID, 20L)
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(paymentTransactionRepository, never()).save(any());
+        verify(receivableRepository, never()).save(any());
     }
 }

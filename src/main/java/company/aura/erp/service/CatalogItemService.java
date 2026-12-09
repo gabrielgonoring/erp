@@ -2,8 +2,6 @@ package company.aura.erp.service;
 
 import company.aura.erp.dto.catalog.*;
 import company.aura.erp.entity.CatalogItemEntity;
-import company.aura.erp.entity.CatalogPhysicalItemEntity;
-import company.aura.erp.entity.CatalogServiceItemEntity;
 import company.aura.erp.enums.CatalogCategoryStatus;
 import company.aura.erp.enums.CatalogItemStatus;
 import company.aura.erp.enums.CatalogItemType;
@@ -21,7 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,92 +33,43 @@ public class CatalogItemService {
 
     @Transactional
     public CatalogItemResponse savePhysical(CatalogPhysicalItemCreateRequest request, Long companyId) {
-        log.info("savePhysical() - START - companyId={}, internalCode={}, description={}", companyId, request != null ? request.internalCode() : null, request != null ? request.description() : null);
+        log.info("savePhysical() - START - companyId={}, internalCode={}, description={}", companyId, request != null ? request.getInternalCode() : null, request != null ? request.getDescription() : null);
 
         if (!companyRepository.existsById(companyId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Empresa não encontrada com ID: " + companyId);
         }
 
-        validateCategory(request.categoryId(), companyId);
+        validateCategory(request.getCategoryId(), companyId);
 
-        CatalogItemEntity item = CatalogItemEntity.builder()
-                .companyId(companyId)
-                .categoryId(request.categoryId())
-                .type(CatalogItemType.PHYSICAL)
-                .internalCode(request.internalCode())
-                .description(request.description())
-                .unitPrice(request.unitPrice())
-                .unitOfMeasure(request.unitOfMeasure())
-                .status(CatalogItemStatus.ACTIVE.name())
-                .build();
-
-        CatalogPhysicalItemEntity physicalItem = CatalogPhysicalItemEntity.builder()
-                .catalogItem(item)
-                .ncm(request.ncm())
-                .defaultCfop(request.defaultCfop())
-                .defaultCsosn(request.defaultCsosn() != null && !request.defaultCsosn().isBlank()
-                        ? request.defaultCsosn() : "102")
-                .gtinEan(request.gtinEan() != null && !request.gtinEan().isBlank()
-                        ? request.gtinEan() : "SEM GTIN")
-                .cest(request.cest())
-                .origin(request.origin() != null ? request.origin() : 0)
-                .defaultIcmsCreditRate(request.defaultIcmsCreditRate() != null
-                        ? request.defaultIcmsCreditRate() : BigDecimal.ZERO)
-                .icmsRate(request.icmsRate())
-                .pisRate(request.pisRate())
-                .cofinsRate(request.cofinsRate())
-                .build();
-
-        item.setPhysicalItem(physicalItem);
-
+        CatalogItemEntity item = CatalogItemMapper.toEntity(request, companyId);
         CatalogItemEntity saved = catalogItemRepository.save(item);
-        CatalogItemResponse response = CatalogItemResponse.fromEntity(saved);
+        CatalogItemResponse response = CatalogItemMapper.toResponse(saved);
 
-        log.info("savePhysical() - END - id={}, companyId={}", response.id(), companyId);
+        log.info("savePhysical() - END - id={}, companyId={}", response.getId(), companyId);
         return response;
     }
 
     @Transactional
     public CatalogItemResponse saveService(CatalogServiceItemCreateRequest request, Long companyId) {
-        log.info("saveService() - START - companyId={}, internalCode={}, description={}", companyId, request != null ? request.internalCode() : null, request != null ? request.description() : null);
+        log.info("saveService() - START - companyId={}, internalCode={}, description={}", companyId, request != null ? request.getInternalCode() : null, request != null ? request.getDescription() : null);
 
         if (!companyRepository.existsById(companyId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Empresa não encontrada com ID: " + companyId);
         }
 
-        validateCategory(request.categoryId(), companyId);
+        validateCategory(request.getCategoryId(), companyId);
 
-        CatalogItemEntity item = CatalogItemEntity.builder()
-                .companyId(companyId)
-                .categoryId(request.categoryId())
-                .type(CatalogItemType.SERVICE)
-                .internalCode(request.internalCode())
-                .description(request.description())
-                .unitPrice(request.unitPrice())
-                .unitOfMeasure(request.unitOfMeasure())
-                .status(CatalogItemStatus.ACTIVE.name())
-                .build();
-
-        CatalogServiceItemEntity serviceItem = CatalogServiceItemEntity.builder()
-                .catalogItem(item)
-                .lc116ServiceCode(request.lc116ServiceCode())
-                .cityTaxCode(request.cityTaxCode())
-                .issRate(request.issRate() != null ? request.issRate() : BigDecimal.ZERO)
-                .issWithheld(Boolean.TRUE.equals(request.issWithheld()))
-                .build();
-
-        item.setServiceItem(serviceItem);
-
+        CatalogItemEntity item = CatalogItemMapper.toEntity(request, companyId);
         CatalogItemEntity saved = catalogItemRepository.save(item);
-        CatalogItemResponse response = CatalogItemResponse.fromEntity(saved);
+        CatalogItemResponse response = CatalogItemMapper.toResponse(saved);
 
-        log.info("saveService() - END - id={}, companyId={}", response.id(), companyId);
+        log.info("saveService() - END - id={}, companyId={}", response.getId(), companyId);
         return response;
     }
 
     @Transactional
     public CatalogItemResponse updatePhysical(Long id, CatalogPhysicalItemUpdateRequest request, Long companyId) {
-        log.info("updatePhysical() - START - id={}, companyId={}, internalCode={}", id, companyId, request != null ? request.internalCode() : null);
+        log.info("updatePhysical() - START - id={}, companyId={}, internalCode={}", id, companyId, request != null ? request.getInternalCode() : null);
 
         CatalogItemEntity item = catalogItemRepository.findByIdAndCompanyIdAndStatusNot(id, companyId, CatalogItemStatus.DELETED.name())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Item do catálogo não encontrado com ID: " + id));
@@ -130,45 +78,19 @@ public class CatalogItemService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O item com ID " + id + " é do tipo SERVIÇO e não pode ser atualizado como produto físico.");
         }
 
-        validateCategory(request.categoryId(), companyId);
+        validateCategory(request.getCategoryId(), companyId);
 
-        item.setCategoryId(request.categoryId());
-        item.setInternalCode(request.internalCode());
-        item.setDescription(request.description());
-        item.setUnitPrice(request.unitPrice());
-        item.setUnitOfMeasure(request.unitOfMeasure());
-
-        CatalogPhysicalItemEntity physicalItem = item.getPhysicalItem();
-        if (physicalItem == null) {
-            physicalItem = new CatalogPhysicalItemEntity();
-            physicalItem.setCatalogItem(item);
-            item.setPhysicalItem(physicalItem);
-        }
-
-        physicalItem.setNcm(request.ncm());
-        physicalItem.setDefaultCfop(request.defaultCfop());
-        physicalItem.setDefaultCsosn(request.defaultCsosn() != null && !request.defaultCsosn().isBlank()
-                ? request.defaultCsosn() : "102");
-        physicalItem.setGtinEan(request.gtinEan() != null && !request.gtinEan().isBlank()
-                ? request.gtinEan() : "SEM GTIN");
-        physicalItem.setCest(request.cest());
-        physicalItem.setOrigin(request.origin() != null ? request.origin() : 0);
-        physicalItem.setDefaultIcmsCreditRate(request.defaultIcmsCreditRate() != null
-                ? request.defaultIcmsCreditRate() : BigDecimal.ZERO);
-        physicalItem.setIcmsRate(request.icmsRate());
-        physicalItem.setPisRate(request.pisRate());
-        physicalItem.setCofinsRate(request.cofinsRate());
-
+        CatalogItemMapper.updatePhysicalEntity(item, request);
         CatalogItemEntity updated = catalogItemRepository.save(item);
-        CatalogItemResponse response = CatalogItemResponse.fromEntity(updated);
+        CatalogItemResponse response = CatalogItemMapper.toResponse(updated);
 
-        log.info("updatePhysical() - END - id={}, companyId={}", response.id(), companyId);
+        log.info("updatePhysical() - END - id={}, companyId={}", response.getId(), companyId);
         return response;
     }
 
     @Transactional
     public CatalogItemResponse updateService(Long id, CatalogServiceItemUpdateRequest request, Long companyId) {
-        log.info("updateService() - START - id={}, companyId={}, internalCode={}", id, companyId, request != null ? request.internalCode() : null);
+        log.info("updateService() - START - id={}, companyId={}, internalCode={}", id, companyId, request != null ? request.getInternalCode() : null);
 
         CatalogItemEntity item = catalogItemRepository.findByIdAndCompanyIdAndStatusNot(id, companyId, CatalogItemStatus.DELETED.name())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Item do catálogo não encontrado com ID: " + id));
@@ -177,30 +99,13 @@ public class CatalogItemService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O item com ID " + id + " é do tipo FÍSICO e não pode ser atualizado como serviço.");
         }
 
-        validateCategory(request.categoryId(), companyId);
+        validateCategory(request.getCategoryId(), companyId);
 
-        item.setCategoryId(request.categoryId());
-        item.setInternalCode(request.internalCode());
-        item.setDescription(request.description());
-        item.setUnitPrice(request.unitPrice());
-        item.setUnitOfMeasure(request.unitOfMeasure());
-
-        CatalogServiceItemEntity serviceItem = item.getServiceItem();
-        if (serviceItem == null) {
-            serviceItem = new CatalogServiceItemEntity();
-            serviceItem.setCatalogItem(item);
-            item.setServiceItem(serviceItem);
-        }
-
-        serviceItem.setLc116ServiceCode(request.lc116ServiceCode());
-        serviceItem.setCityTaxCode(request.cityTaxCode());
-        serviceItem.setIssRate(request.issRate() != null ? request.issRate() : BigDecimal.ZERO);
-        serviceItem.setIssWithheld(Boolean.TRUE.equals(request.issWithheld()));
-
+        CatalogItemMapper.updateServiceEntity(item, request);
         CatalogItemEntity updated = catalogItemRepository.save(item);
-        CatalogItemResponse response = CatalogItemResponse.fromEntity(updated);
+        CatalogItemResponse response = CatalogItemMapper.toResponse(updated);
 
-        log.info("updateService() - END - id={}, companyId={}", response.id(), companyId);
+        log.info("updateService() - END - id={}, companyId={}", response.getId(), companyId);
         return response;
     }
 
@@ -211,9 +116,9 @@ public class CatalogItemService {
         CatalogItemEntity item = catalogItemRepository.findByIdAndCompanyIdAndStatusNot(id, companyId, CatalogItemStatus.DELETED.name())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Item do catálogo não encontrado com ID: " + id));
 
-        CatalogItemResponse response = CatalogItemResponse.fromEntity(item);
+        CatalogItemResponse response = CatalogItemMapper.toResponse(item);
 
-        log.info("findById() - END - id={}, companyId={}", response.id(), companyId);
+        log.info("findById() - END - id={}, companyId={}", response.getId(), companyId);
         return response;
     }
 
@@ -225,8 +130,8 @@ public class CatalogItemService {
             String normalizedGtin = CatalogItemMapper.normalizeGtinEan(gtinEan);
             List<CatalogItemEntity> byGtin = catalogItemRepository.findActiveByCompanyIdAndGtinEan(companyId, normalizedGtin);
             if (!byGtin.isEmpty()) {
-                CatalogItemResponse found = CatalogItemResponse.fromEntity(byGtin.get(0));
-                log.info("findByXmlIdentifiers() - END - matchedBy=GTIN_EAN, catalogItemId={}", found.id());
+                CatalogItemResponse found = CatalogItemMapper.toResponse(byGtin.get(0));
+                log.info("findByXmlIdentifiers() - END - matchedBy=GTIN_EAN, catalogItemId={}", found.getId());
                 return Optional.of(found);
             }
         }
@@ -234,8 +139,8 @@ public class CatalogItemService {
         if (StringUtils.isNotBlank(productCode)) {
             List<CatalogItemEntity> byCode = catalogItemRepository.findActiveByCompanyIdAndInternalCode(companyId, productCode.trim());
             if (!byCode.isEmpty()) {
-                CatalogItemResponse found = CatalogItemResponse.fromEntity(byCode.get(0));
-                log.info("findByXmlIdentifiers() - END - matchedBy=INTERNAL_CODE, catalogItemId={}", found.id());
+                CatalogItemResponse found = CatalogItemMapper.toResponse(byCode.get(0));
+                log.info("findByXmlIdentifiers() - END - matchedBy=INTERNAL_CODE, catalogItemId={}", found.getId());
                 return Optional.of(found);
             }
         }
@@ -273,7 +178,7 @@ public class CatalogItemService {
 
         String cleanSearch = (search != null && !search.isBlank()) ? search.trim() : null;
         Page<CatalogItemSummaryResponse> page = catalogItemRepository.searchByCompanyIdAndTerm(companyId, cleanSearch, categoryId, type, pageable)
-                .map(CatalogItemSummaryResponse::fromEntity);
+                .map(CatalogItemMapper::toSummaryResponse);
 
         log.info("listSummarized() - END - companyId={}, totalElements={}, totalPages={}", companyId, page.getTotalElements(), page.getTotalPages());
         return page;

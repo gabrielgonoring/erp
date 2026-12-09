@@ -5,17 +5,18 @@ import company.aura.erp.dto.payable.PayableRequest;
 import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.dto.payable.PayableSummaryResponse;
 import company.aura.erp.dto.payable.PayableTransactionRequest;
-import company.aura.erp.entity.CommissionEntryEntity;
-import company.aura.erp.entity.CommissionStatementEntity;
+import company.aura.erp.dto.payable.PayableUpdateRequest;
 import company.aura.erp.entity.PayableEntity;
 import company.aura.erp.entity.PayableTransactionEntity;
 import company.aura.erp.enums.*;
+import company.aura.erp.event.PayablePaidEvent;
 import company.aura.erp.mapper.PayableMapper;
 import company.aura.erp.mapper.PayableTransactionMapper;
 import company.aura.erp.modules.bucket.service.CloudflareR2Service;
 import company.aura.erp.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -40,23 +41,21 @@ public class PayableService {
 
     private final PayableRepository payableRepository;
     private final PayableTransactionRepository payableTransactionRepository;
-    private final PartnerRepository partnerRepository;
-    private final CollaboratorRepository collaboratorRepository;
-    private final CommissionStatementRepository commissionStatementRepository;
-    private final CommissionEntryRepository commissionEntryRepository;
+    private final PartnerService partnerService;
+    private final CollaboratorService collaboratorService;
     private final CloudflareR2Service r2Service;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Transactional
     public PayableResponse createPayable(Long companyId, PayableRequest request) {
-        log.info("createPayable() - START - companyId={}, amount={}, partnerId={}, collaboratorId={}",
-                companyId, request.getAmount(), request.getPartnerId(), request.getCollaboratorId());
+        log.info("createPayable() - START - companyId={}, amount={}, partnerId={}, collaboratorId={}", companyId, request.getAmount(), request.getPartnerId(), request.getCollaboratorId());
 
         validateBeneficiary(companyId, request.getPartnerId(), request.getCollaboratorId());
 
         boolean isPaid = Boolean.TRUE.equals(request.getPaid());
+
         if (isPaid && request.getPaymentMethod() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A forma de pagamento é obrigatória quando a conta já foi paga.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A forma de pagamento é obrigatória quando a conta já foi paga.");
         }
 
         PayableEntity savedPayable = payableRepository.save(PayableMapper.toEntity(companyId, request));
@@ -71,53 +70,102 @@ public class PayableService {
     }
 
     @Transactional
-    public PayableResponse payPayable(Long companyId, Long payableId, PayableTransactionRequest request) {
-        log.info("payPayable() - START - companyId={}, payableId={}, amountPaid={}",
-                companyId, payableId, request != null ? request.getAmountPaid() : null);
+    public PayableResponse updatePayable(Long companyId, Long payableId, PayableUpdateRequest request) {
+        log.info("updatePayable() - START - companyId={}, payableId={}", companyId, payableId);
 
         PayableEntity payable = findPayable(companyId, payableId);
 
-        if (payable.getStatus() == PayableStatus.CANCELED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não é possível registrar movimentação para uma conta a pagar cancelada.");
+        if (payable.getStatus() == PayableStatus.DELETED || payable.getStatus() == PayableStatus.CANCELED) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Não é possível editar uma conta a pagar cancelada ou excluída."
+            );
         }
 
-        PayableTransactionType transactionType = request.getTransactionType() != null
-                ? request.getTransactionType()
-                : PayableTransactionType.PAYMENT;
+        validateBeneficiary(companyId, request.getPartnerId(), request.getCollaboratorId());
 
-        List<PayableTransactionEntity> existingTransactions = payableTransactionRepository.findByPayableId(payableId);
+        PayableMapper.updateEntity(payable, request);
+
+        PayableEntity saved = payableRepository.save(payable);
+
+        List<PayableTransactionEntity> transactions = getExistingTransactions(payableId);
+
+        PayableResponse response = PayableMapper.fromEntity(saved, transactions);
+
+        log.info("updatePayable() - END - companyId={}, payableId={}, status={}", companyId, payableId, response.getStatus());
+        return response;
+    }
+
+    @Transactional
+    public PayableResponse payPayable(Long companyId, Long payableId, PayableTransactionRequest request) {
+        log.info("payPayable() - START - companyId={}, payableId={}, amountPaid={}", companyId, payableId, request.getAmountPaid());
+
+        PayableEntity payable = findPayable(companyId, payableId);
+
+        validateRequestToPay(payable);
+
+        List<PayableTransactionEntity> existingTransactions = getExistingTransactions(payableId);
+
         BigDecimal currentPaid = retrieveCurrentPaymentAmount(existingTransactions);
         BigDecimal totalAmount = payable.getAmount() != null ? payable.getAmount() : BigDecimal.ZERO;
 
-        BigDecimal newTotalPaid;
-        if (transactionType == PayableTransactionType.PAYMENT) {
-            if (payable.getStatus() == PayableStatus.PAID) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Não é possível registrar pagamento para uma conta já paga.");
-            }
-            validateRemainingValue(request.getAmountPaid(), totalAmount, currentPaid);
-            newTotalPaid = currentPaid.add(request.getAmountPaid());
-        } else {
-            validateReversalValue(request.getAmountPaid(), currentPaid);
-            newTotalPaid = currentPaid.subtract(request.getAmountPaid());
-        }
+        validateRemainingValue(request.getAmountPaid(), totalAmount, currentPaid);
+
+        BigDecimal newTotalPaid = currentPaid.add(request.getAmountPaid());
 
         payable.setStatus(resolveStatusAfterTransaction(newTotalPaid, totalAmount));
         payable.setPendingAmount(totalAmount.subtract(newTotalPaid).setScale(2, RoundingMode.HALF_UP));
-        if (payable.getPaymentMethod() == null) {
-            payable.setPaymentMethod(request.getPaymentMethod());
-        }
+        payable.setPaymentMethod(payable.getPaymentMethod() != null ? payable.getPaymentMethod() : request.getPaymentMethod());
 
         PayableEntity savedPayable = payableRepository.save(payable);
-        PayableTransactionEntity savedTransaction = payableTransactionRepository.save(
-                PayableTransactionMapper.toEntity(companyId, savedPayable.getId(), transactionType, request)
-        );
 
-        syncCommissionStatementPaymentStatus(companyId, savedPayable, savedTransaction.getPaidAt());
+        PayableTransactionEntity savedTransaction = saveTransactionForPay(companyId, request, savedPayable);
+
+        publishPayablePaidEventIfPaid(companyId, savedPayable, savedTransaction.getPaidAt());
 
         PayableResponse response = PayableMapper.fromEntity(savedPayable, existingTransactions, savedTransaction);
         log.info("payPayable() - END - companyId={}, payableId={}, status={}", companyId, payableId, response.getStatus());
+        return response;
+    }
+
+    @Transactional
+    public PayableResponse deletePayableTransaction(Long companyId, Long transactionId) {
+        log.info("deletePayableTransaction() - START - companyId={}, transactionId={}", companyId, transactionId);
+
+        PayableTransactionEntity transaction = payableTransactionRepository
+                .findByIdAndCompanyIdAndStatusNot(transactionId, companyId, PayableTransactionStatus.DELETED)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transação de pagamento não encontrada"));
+
+        PayableEntity payable = findPayable(companyId, transaction.getPayableId());
+
+        if (payable.getStatus() == PayableStatus.DELETED || payable.getStatus() == PayableStatus.CANCELED) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Não é possível excluir o pagamento de uma conta a pagar cancelada ou excluída."
+            );
+        }
+
+        transaction.setStatus(PayableTransactionStatus.DELETED);
+        payableTransactionRepository.save(transaction);
+
+        List<PayableTransactionEntity> remainingTransactions = getExistingTransactions(payable.getId())
+                .stream()
+                .filter(Objects::nonNull)
+                .filter(tx -> tx.getStatus() != PayableTransactionStatus.DELETED)
+                .toList();
+
+        BigDecimal totalAmount = payable.getAmount() != null ? payable.getAmount() : BigDecimal.ZERO;
+        BigDecimal totalPaid = retrieveCurrentPaymentAmount(remainingTransactions);
+        BigDecimal effectivePaid = totalPaid.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : totalPaid;
+
+        payable.setStatus(resolveStatusAfterRecalculation(effectivePaid, totalAmount));
+        payable.setPendingAmount(totalAmount.subtract(effectivePaid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+
+        PayableEntity savedPayable = payableRepository.save(payable);
+        PayableResponse response = PayableMapper.fromEntity(savedPayable, remainingTransactions);
+
+        log.info("deletePayableTransaction() - END - companyId={}, transactionId={}, payableId={}, status={}",
+                companyId, transactionId, savedPayable.getId(), response.getStatus());
         return response;
     }
 
@@ -127,32 +175,98 @@ public class PayableService {
 
         PayableEntity payable = findPayable(companyId, payableId);
 
-        List<PayableTransactionEntity> existingTransactions = payableTransactionRepository.findByPayableId(payableId);
-        payableTransactionRepository.deleteAll(existingTransactions);
+        if (payable.getStatus() == PayableStatus.DELETED || payable.getStatus() == PayableStatus.CANCELED) {
+            log.info("cancelPayable() - END - Already canceled or deleted - companyId={}, payableId={}", companyId, payableId);
+            return PayableMapper.fromEntity(payable, Collections.emptyList());
+        }
+
+        if (payable.getStatus() == PayableStatus.PAID || payable.getStatus() == PayableStatus.PARTIALLY_PAID) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível cancelar uma conta a pagar que já possui pagamentos.");
+        }
+
+        List<PayableTransactionEntity> existingTransactions = getExistingTransactions(payableId);
+
+        if (existingTransactions != null && !existingTransactions.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível cancelar uma conta a pagar que possui transações de pagamento.");
+        }
 
         payable.setStatus(PayableStatus.CANCELED);
         payable.setPendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+
+        PayableEntity saved = payableRepository.save(payable);
+
+        PayableResponse response = PayableMapper.fromEntity(saved, Collections.emptyList());
+        log.info("cancelPayable() - END - companyId={}, payableId={}, status={}", companyId, payableId, response.getStatus());
+        return response;
+    }
+
+    private PayableTransactionEntity saveTransactionForPay(Long companyId, PayableTransactionRequest request, PayableEntity savedPayable) {
+        return payableTransactionRepository.save(
+                PayableTransactionMapper.toEntity(companyId, savedPayable.getId(), PayableTransactionType.PAYMENT, request)
+        );
+    }
+
+    private void validateRequestToPay(PayableEntity payable) {
+        if (payable.getStatus() == PayableStatus.CANCELED) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível registrar movimentação para uma conta a pagar cancelada.");
+        }
+
+        if (payable.getStatus() == PayableStatus.PAID) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível registrar pagamento para uma conta já paga.");
+        }
+    }
+
+    private List<PayableTransactionEntity> getExistingTransactions(Long payableId) {
+        return payableTransactionRepository
+                .findByPayableIdAndStatusNot(payableId, PayableTransactionStatus.DELETED);
+    }
+
+    private void publishPayablePaidEventIfPaid(Long companyId, PayableEntity payable, LocalDateTime paidAt) {
+        if (!PayableStatus.PAID.equals(payable.getStatus())) {
+            return;
+        }
+
+        PayablePaidEvent event = new PayablePaidEvent(
+                companyId,
+                payable.getId(),
+                payable.getOriginType(),
+                payable.getOriginId(),
+                paidAt
+        );
+
+        log.info("publishPayablePaidEventIfPaid() - companyId={}, payableId={}, originType={}, originId={}", companyId, payable.getId(), payable.getOriginType(), payable.getOriginId());
+
+        applicationEventPublisher.publishEvent(event);
+    }
+
+    @Transactional
+    public PayableResponse deletePayable(Long companyId, Long payableId) {
+        log.info("deletePayable() - START - companyId={}, payableId={}", companyId, payableId);
+
+        PayableEntity payable = findPayable(companyId, payableId);
+
+        List<PayableTransactionEntity> existingTransactions = getExistingTransactions(payableId);
+
+        if (existingTransactions != null && !existingTransactions.isEmpty()) {
+            existingTransactions.forEach(tx -> tx.setStatus(PayableTransactionStatus.DELETED));
+            payableTransactionRepository.saveAll(existingTransactions);
+        }
+
+        payable.setStatus(PayableStatus.DELETED);
         PayableEntity saved = payableRepository.save(payable);
 
         PayableResponse response = PayableMapper.fromEntity(saved);
-        log.info("cancelPayable() - END - companyId={}, payableId={}, status={}", companyId, payableId, response.getStatus());
+        log.info("deletePayable() - END - companyId={}, payableId={}, status={}", companyId, payableId, response.getStatus());
         return response;
     }
 
     @Transactional
     public PayableResponse uploadPaymentFile(Long companyId, Long payableId, MultipartFile file, Long transactionId) {
-        log.info("uploadPaymentFile() - START - companyId={}, payableId={}, transactionId={}, filename={}",
-                companyId, payableId, transactionId, file != null ? file.getOriginalFilename() : null);
+        log.info("uploadPaymentFile() - START - companyId={}, payableId={}, transactionId={}, filename={}", companyId, payableId, transactionId, file != null ? file.getOriginalFilename() : null);
 
         PayableEntity payable = findPayable(companyId, payableId);
 
-        if (payable.getStatus() == PayableStatus.CANCELED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não é possível anexar comprovante a uma conta a pagar cancelada.");
-        }
-        if (file == null || file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O arquivo do comprovante é obrigatório.");
-        }
+        validateUploadFileRequest(file, payable);
 
         PayableTransactionEntity transaction = resolveTargetTransaction(companyId, payableId, transactionId);
 
@@ -167,11 +281,20 @@ public class PayableService {
         transaction.setReceiptUrl(fileUrl);
         payableTransactionRepository.save(transaction);
 
-        List<PayableTransactionEntity> transactions = payableTransactionRepository.findByPayableId(payableId);
+        List<PayableTransactionEntity> transactions = getExistingTransactions(payableId);
         PayableResponse response = PayableMapper.fromEntity(payable, transactions);
 
         log.info("uploadPaymentFile() - END - companyId={}, payableId={}, receiptUrl={}", companyId, payableId, fileUrl);
         return response;
+    }
+
+    private void validateUploadFileRequest(MultipartFile file, PayableEntity payable) {
+        if (payable.getStatus() == PayableStatus.CANCELED) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível anexar comprovante a uma conta a pagar cancelada.");
+        }
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O arquivo do comprovante é obrigatório.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -200,8 +323,7 @@ public class PayableService {
 
         PayableEntity payable = findPayable(companyId, payableId);
         if (payable.getStatus() == PayableStatus.CANCELED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Não é possível remover comprovante de uma conta a pagar cancelada.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Não é possível remover comprovante de uma conta a pagar cancelada.");
         }
 
         PayableTransactionEntity transaction = resolveTargetTransaction(companyId, payableId, transactionId);
@@ -226,8 +348,7 @@ public class PayableService {
             Long companyId,
             Pageable pageable
     ) {
-        log.info("listPayables() - START - companyId={}, search={}, startDate={}, endDate={}, statuses={}",
-                companyId, search, startDate, endDate, statuses);
+        log.info("listPayables() - START - companyId={}, search={}, startDate={}, endDate={}, statuses={}", companyId, search, startDate, endDate, statuses);
 
         String searchTerm = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
 
@@ -267,7 +388,7 @@ public class PayableService {
         log.info("findById() - START - companyId={}, payableId={}", companyId, payableId);
 
         PayableEntity payable = findPayable(companyId, payableId);
-        List<PayableTransactionEntity> transactions = payableTransactionRepository.findByPayableId(payableId);
+        List<PayableTransactionEntity> transactions = getExistingTransactions(payableId);
         PayableResponse response = PayableMapper.fromEntity(payable, transactions);
 
         log.info("findById() - END - companyId={}, payableId={}, status={}", companyId, payableId, response.getStatus());
@@ -281,20 +402,19 @@ public class PayableService {
 
     private void validateBeneficiary(Long companyId, Long partnerId, Long collaboratorId) {
         if (partnerId == null && collaboratorId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "É necessário informar o parceiro ou o colaborador beneficiário.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "É necessário informar o parceiro ou o colaborador beneficiário.");
         }
         if (partnerId != null) {
-            partnerRepository.findByIdAndCompanyIdAndStatusNot(partnerId, companyId, PartnerStatus.DELETED.name())
+            partnerService.findActiveByIdAndCompanyId(partnerId, companyId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Parceiro não encontrado com ID: " + partnerId));
         }
         if (collaboratorId != null) {
-            collaboratorRepository.findByIdAndCompanyIdAndStatusNot(collaboratorId, companyId, CollaboratorStatus.DELETED.name())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Colaborador não encontrado com ID: " + collaboratorId));
+            collaboratorService.findById(collaboratorId, companyId);
         }
     }
 
     private BigDecimal retrieveCurrentPaymentAmount(List<PayableTransactionEntity> existingTransactions) {
+
         return existingTransactions.stream()
                 .filter(Objects::nonNull)
                 .map(tx -> {
@@ -306,28 +426,29 @@ public class PayableService {
 
     private void validateRemainingValue(BigDecimal amountPaid, BigDecimal payableAmount, BigDecimal currentPaid) {
         BigDecimal remaining = payableAmount.subtract(currentPaid);
+
         if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "A conta já está totalmente paga.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A conta já está totalmente paga.");
         }
+
         if (amountPaid.compareTo(remaining) > 0) {
             throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    String.format("O valor do pagamento (R$ %s) excede o saldo restante da conta (R$ %s).",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    String.format(
+                            "O valor do pagamento (R$ %s) excede o saldo restante da conta (R$ %s).",
                             amountPaid.setScale(2, RoundingMode.HALF_UP),
-                            remaining.setScale(2, RoundingMode.HALF_UP))
+                            remaining.setScale(2, RoundingMode.HALF_UP)
+                    )
             );
         }
     }
 
-    private void validateReversalValue(BigDecimal reversalAmount, BigDecimal currentPaid) {
-        if (currentPaid.compareTo(BigDecimal.ZERO) <= 0 || reversalAmount.compareTo(currentPaid) > 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    String.format("O valor do estorno (R$ %s) excede o valor pago até o momento (R$ %s).",
-                            reversalAmount.setScale(2, RoundingMode.HALF_UP),
-                            currentPaid.setScale(2, RoundingMode.HALF_UP))
-            );
+
+    private PayableStatus resolveStatusAfterRecalculation(BigDecimal totalPaid, BigDecimal totalAmount) {
+        if (totalPaid.compareTo(BigDecimal.ZERO) <= 0) {
+            return PayableStatus.PENDING;
         }
+        return resolveStatusAfterTransaction(totalPaid, totalAmount);
     }
 
     private PayableStatus resolveStatusAfterTransaction(BigDecimal newTotalPaid, BigDecimal totalAmount) {
@@ -342,13 +463,13 @@ public class PayableService {
 
     private PayableTransactionEntity resolveTargetTransaction(Long companyId, Long payableId, Long transactionId) {
         if (transactionId != null) {
-            return payableTransactionRepository.findByIdAndPayableIdAndCompanyId(transactionId, payableId, companyId)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                            "Transação de pagamento não encontrada com ID: " + transactionId));
+            return payableTransactionRepository
+                    .findByIdAndPayableIdAndCompanyIdAndStatusNot(transactionId, payableId, companyId, PayableTransactionStatus.DELETED)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transação de pagamento não encontrada com ID: " + transactionId));
         }
-        return payableTransactionRepository.findTopByPayableIdAndCompanyIdOrderByPaidAtDescIdDesc(payableId, companyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Nenhuma transação de pagamento encontrada para esta conta a pagar."));
+        return payableTransactionRepository
+                .findTopByPayableIdAndCompanyIdAndStatusNotOrderByPaidAtDescIdDesc(payableId, companyId, PayableTransactionStatus.DELETED)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Nenhuma transação de pagamento encontrada para esta conta a pagar."));
     }
 
     private void deleteOldReceiptFile(String receiptUrl) {
@@ -360,35 +481,5 @@ public class PayableService {
         }
     }
 
-    private void syncCommissionStatementPaymentStatus(Long companyId, PayableEntity payable, LocalDateTime paidAt) {
-        if (payable.getOriginType() != PayableOriginType.COMMISSION_STATEMENT) {
-            return;
-        }
 
-        CommissionStatementEntity statement = commissionStatementRepository.findByPayableIdAndCompanyId(payable.getId(), companyId)
-                .orElse(null);
-
-        if (statement == null) {
-            return;
-        }
-
-        List<CommissionEntryEntity> entries = commissionEntryRepository
-                .findByStatementIdAndCompanyIdOrderByOccurredAtDescIdDesc(statement.getId(), companyId);
-
-        if (payable.getStatus() == PayableStatus.PAID && statement.getStatus() != CommissionStatementStatus.PAID) {
-            statement.setStatus(CommissionStatementStatus.PAID);
-            statement.setPaidAt(paidAt != null ? paidAt : LocalDateTime.now());
-            commissionStatementRepository.save(statement);
-
-            entries.forEach(entry -> entry.setStatus(CommissionEntryStatus.PAID));
-            commissionEntryRepository.saveAll(entries);
-        } else if (payable.getStatus() != PayableStatus.PAID && statement.getStatus() == CommissionStatementStatus.PAID) {
-            statement.setStatus(CommissionStatementStatus.APPROVED);
-            statement.setPaidAt(null);
-            commissionStatementRepository.save(statement);
-
-            entries.forEach(entry -> entry.setStatus(CommissionEntryStatus.APPROVED));
-            commissionEntryRepository.saveAll(entries);
-        }
-    }
 }

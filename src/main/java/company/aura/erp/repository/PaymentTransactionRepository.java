@@ -4,25 +4,66 @@ import company.aura.erp.dto.dashboard.RealizedRevenueSummary;
 import company.aura.erp.dto.payment.CardBrandPaymentSummary;
 import company.aura.erp.entity.PaymentTransactionEntity;
 import company.aura.erp.enums.PaymentMethod;
+import company.aura.erp.enums.PaymentTransactionStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransactionEntity, Long> {
 
-    List<PaymentTransactionEntity> findByReceivableId(Long receivableId);
+    @Query("""
+        SELECT pt FROM PaymentTransactionEntity pt
+        WHERE pt.receivableId = :receivableId
+          AND pt.status NOT IN (company.aura.erp.enums.PaymentTransactionStatus.DELETED, company.aura.erp.enums.PaymentTransactionStatus.CANCELED)
+    """)
+    List<PaymentTransactionEntity> findByReceivableId(@Param("receivableId") Long receivableId);
 
-    Optional<PaymentTransactionEntity> findByIdAndCompanyId(Long id, Long companyId);
+    List<PaymentTransactionEntity> findByReceivableIdAndStatusNotIn(
+            Long receivableId,
+            Collection<PaymentTransactionStatus> statuses
+    );
 
-    Optional<PaymentTransactionEntity> findByIdAndReceivableIdAndCompanyId(Long id, Long receivableId, Long companyId);
+    @Query("""
+        SELECT pt FROM PaymentTransactionEntity pt
+        WHERE pt.id = :id
+          AND pt.companyId = :companyId
+          AND pt.status NOT IN (company.aura.erp.enums.PaymentTransactionStatus.DELETED, company.aura.erp.enums.PaymentTransactionStatus.CANCELED)
+    """)
+    Optional<PaymentTransactionEntity> findByIdAndCompanyId(@Param("id") Long id, @Param("companyId") Long companyId);
 
-    List<PaymentTransactionEntity> findByCompanyId(Long companyId);
+    @Query("""
+        SELECT pt FROM PaymentTransactionEntity pt
+        WHERE pt.id = :id
+          AND pt.receivableId = :receivableId
+          AND pt.companyId = :companyId
+          AND pt.status NOT IN (company.aura.erp.enums.PaymentTransactionStatus.DELETED, company.aura.erp.enums.PaymentTransactionStatus.CANCELED)
+    """)
+    Optional<PaymentTransactionEntity> findByIdAndReceivableIdAndCompanyId(
+            @Param("id") Long id,
+            @Param("receivableId") Long receivableId,
+            @Param("companyId") Long companyId
+    );
+
+    Optional<PaymentTransactionEntity> findByIdAndReceivableIdAndCompanyIdAndStatusNotIn(
+            Long id,
+            Long receivableId,
+            Long companyId,
+            Collection<PaymentTransactionStatus> statuses
+    );
+
+    @Query("""
+        SELECT pt FROM PaymentTransactionEntity pt
+        WHERE pt.companyId = :companyId
+          AND pt.status NOT IN (company.aura.erp.enums.PaymentTransactionStatus.DELETED, company.aura.erp.enums.PaymentTransactionStatus.CANCELED)
+    """)
+    List<PaymentTransactionEntity> findByCompanyId(@Param("companyId") Long companyId);
 
     @Query("""
         SELECT new company.aura.erp.dto.dashboard.RealizedRevenueSummary(
@@ -44,6 +85,7 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
         )
         FROM PaymentTransactionEntity pt
         WHERE pt.companyId = :companyId
+          AND pt.status NOT IN (company.aura.erp.enums.PaymentTransactionStatus.DELETED, company.aura.erp.enums.PaymentTransactionStatus.CANCELED)
           AND pt.paidAt >= :prevStartDate
           AND pt.paidAt <= :endDate
     """)
@@ -68,6 +110,7 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
         )
         FROM PaymentTransactionEntity pt
         WHERE pt.companyId = :companyId
+          AND pt.status NOT IN (company.aura.erp.enums.PaymentTransactionStatus.DELETED, company.aura.erp.enums.PaymentTransactionStatus.CANCELED)
           AND pt.paymentMethod IN (:cardMethods)
           AND (:hasStartDate = false OR pt.paidAt >= :startDate)
           AND (:hasEndDate = false OR pt.paidAt <= :endDate)

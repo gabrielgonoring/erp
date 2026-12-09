@@ -29,6 +29,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
                     "o.id, p.document, p.name, o.totalAmount, o.status, o.createdAt) " +
                     "FROM OrderEntity o JOIN PartnerEntity p ON o.partnerId = p.id " +
                     "WHERE o.companyId = :companyId AND " +
+                    "o.status <> company.aura.erp.enums.OrderStatus.DELETED AND " +
                     "(:search IS NULL OR :search = '' OR " +
                     "CAST(o.id AS string) LIKE CONCAT('%', :search, '%') OR " +
                     "LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
@@ -42,6 +43,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
             countQuery = "SELECT count(o) " +
                     "FROM OrderEntity o JOIN PartnerEntity p ON o.partnerId = p.id " +
                     "WHERE o.companyId = :companyId AND " +
+                    "o.status <> company.aura.erp.enums.OrderStatus.DELETED AND " +
                     "(:search IS NULL OR :search = '' OR " +
                     "CAST(o.id AS string) LIKE CONCAT('%', :search, '%') OR " +
                     "LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +

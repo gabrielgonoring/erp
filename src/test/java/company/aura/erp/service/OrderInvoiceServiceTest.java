@@ -6,7 +6,9 @@ import company.aura.erp.dto.order.OrderInvoiceResponse;
 import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderInvoiceEntity;
 import company.aura.erp.enums.DocumentType;
+import company.aura.erp.enums.InvoiceStatus;
 import company.aura.erp.enums.InvoicePurpose;
+import company.aura.erp.enums.OrderInvoiceStatus;
 import company.aura.erp.enums.OrderStatus;
 import company.aura.erp.repository.OrderInvoiceRepository;
 import company.aura.erp.security.UserPrincipal;
@@ -74,6 +76,12 @@ class OrderInvoiceServiceTest {
     void shouldLinkInvoiceSuccess() {
         LinkOrderInvoice request = new LinkOrderInvoice("Nota de produtos");
 
+        when(invoiceService.findById(200L, companyId))
+                .thenReturn(InvoiceResponse.builder()
+                        .id(200L)
+                        .companyId(companyId)
+                        .status(InvoiceStatus.ISSUED.name())
+                        .build());
         when(orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, 200L, InvoicePurpose.UNSPECIFIED))
                 .thenReturn(false);
 
@@ -114,6 +122,28 @@ class OrderInvoiceServiceTest {
     }
 
     @Test
+    @DisplayName("linkInvoice - Deve lançar UNPROCESSABLE_CONTENT quando a nota fiscal estiver com status DELETED")
+    void shouldThrowUnprocessableContentWhenLinkingDeletedInvoice() {
+        LinkOrderInvoice request = new LinkOrderInvoice("Nota excluída");
+
+        when(invoiceService.findById(200L, companyId))
+                .thenReturn(InvoiceResponse.builder()
+                        .id(200L)
+                        .companyId(companyId)
+                        .status(InvoiceStatus.DELETED.name())
+                        .build());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                orderInvoiceService.linkInvoice(200L, request, userPrincipal, orderEntity.getId())
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatusCode());
+        verify(orderInvoiceRepository, never()).existsByOrderIdAndInvoiceIdAndInvoicePurpose(any(), any(), any());
+        verify(orderInvoiceRepository, never()).save(any());
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
     @DisplayName("linkExternalInvoice - Deve vincular nota fiscal externa NFE com sucesso e enviar notificação")
     void shouldLinkExternalInvoiceNfeSuccess() {
         MockMultipartFile xmlFile = new MockMultipartFile("xmlFile", "nfe.xml", "application/xml", "<xml/>".getBytes());
@@ -127,10 +157,13 @@ class OrderInvoiceServiceTest {
                 .companyId(companyId)
                 .partnerId(5L)
                 .documentType(DocumentType.NFE)
+                .status(InvoiceStatus.ISSUED.name())
                 .totalAmount(BigDecimal.valueOf(250.00))
                 .build();
 
         when(invoiceService.createExternalInvoice(eq(xmlFile), eq(pdfFile), eq(userPrincipal)))
+                .thenReturn(invoiceResponse);
+        when(invoiceService.findById(555L, companyId))
                 .thenReturn(invoiceResponse);
         when(orderInvoiceRepository.existsByOrderIdAndInvoiceIdAndInvoicePurpose(orderId, 555L, InvoicePurpose.UNSPECIFIED))
                 .thenReturn(false);
@@ -175,6 +208,7 @@ class OrderInvoiceServiceTest {
                 .orderId(orderId)
                 .invoiceId(200L)
                 .invoicePurpose(InvoicePurpose.UNSPECIFIED)
+                .status(OrderInvoiceStatus.ACTIVE)
                 .build();
 
         when(orderInvoiceRepository.findByCompanyIdAndOrderId(companyId, orderId))
@@ -197,6 +231,7 @@ class OrderInvoiceServiceTest {
                 .orderId(orderId)
                 .invoiceId(200L)
                 .invoicePurpose(InvoicePurpose.UNSPECIFIED)
+                .status(OrderInvoiceStatus.ACTIVE)
                 .build();
 
         when(orderInvoiceRepository.findByCompanyIdAndOrderIdAndInvoiceId(companyId, orderId, 200L))

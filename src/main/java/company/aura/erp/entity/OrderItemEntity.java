@@ -1,6 +1,7 @@
 package company.aura.erp.entity;
 
 import company.aura.erp.enums.CatalogItemType;
+import company.aura.erp.enums.OrderItemStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -55,6 +56,10 @@ public class OrderItemEntity {
     @Builder.Default
     @Column(name = "stock_deducted", nullable = false)
     private Boolean stockDeducted = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private OrderItemStatus status;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

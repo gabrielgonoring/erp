@@ -4,6 +4,9 @@ import company.aura.erp.dto.catalog.*;
 import company.aura.erp.enums.CatalogItemType;
 import company.aura.erp.security.UserPrincipal;
 import company.aura.erp.service.CatalogItemService;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,9 +24,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +40,7 @@ class CatalogItemControllerTest {
     private CatalogItemController catalogItemController;
 
     private UserPrincipal userPrincipal;
+    private Validator validator;
 
     @BeforeEach
     void setUp() {
@@ -46,21 +50,39 @@ class CatalogItemControllerTest {
                 .email("user@company.com")
                 .authorities(Collections.emptyList())
                 .build();
+        validator = Validation.buildDefaultValidatorFactory().getValidator();
     }
 
     @Test
     void shouldCreatePhysicalCatalogItemAndReturnCreated() {
-        CatalogPhysicalItemCreateRequest request = new CatalogPhysicalItemCreateRequest(
-                "PROD-001", "Monitor", new BigDecimal("1200.00"), "UN",
-                "85285200", "5102", "102", "SEM GTIN", null, 0,
-                BigDecimal.ZERO, null, null, null
-        );
+        CatalogPhysicalItemRequest fiscalData = CatalogPhysicalItemRequest.builder()
+                .ncm("85285200")
+                .defaultCfop("5102")
+                .defaultCsosn("102")
+                .gtinEan("SEM GTIN")
+                .origin(0)
+                .defaultIcmsCreditRate(BigDecimal.ZERO)
+                .build();
+        CatalogPhysicalItemCreateRequest request = CatalogPhysicalItemCreateRequest.builder()
+                .internalCode("PROD-001")
+                .description("Monitor")
+                .unitPrice(new BigDecimal("1200.00"))
+                .unitOfMeasure("UN")
+                .fiscalData(fiscalData)
+                .build();
 
-        CatalogItemResponse expectedResponse = new CatalogItemResponse(
-                1L, 10L, CatalogItemType.PHYSICAL, "PROD-001", "ACTIVE", "Monitor",
-                new BigDecimal("1200.00"), "UN", null, null,
-                LocalDateTime.now(), LocalDateTime.now()
-        );
+        CatalogItemResponse expectedResponse = CatalogItemResponse.builder()
+                .id(1L)
+                .companyId(10L)
+                .type(CatalogItemType.PHYSICAL)
+                .internalCode("PROD-001")
+                .status("ACTIVE")
+                .description("Monitor")
+                .unitPrice(new BigDecimal("1200.00"))
+                .unitOfMeasure("UN")
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
 
         when(catalogItemService.savePhysical(request, 10L)).thenReturn(expectedResponse);
 
@@ -68,22 +90,38 @@ class CatalogItemControllerTest {
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(1L, response.getBody().id());
+        assertEquals(1L, response.getBody().getId());
         verify(catalogItemService).savePhysical(request, 10L);
     }
 
     @Test
     void shouldCreateServiceCatalogItemAndReturnCreated() {
-        CatalogServiceItemCreateRequest request = new CatalogServiceItemCreateRequest(
-                "SRV-001", "Consultoria", new BigDecimal("200.00"), "HR",
-                "01.07", "123", new BigDecimal("5.00"), false
-        );
+        CatalogServiceItemRequest fiscalData = CatalogServiceItemRequest.builder()
+                .lc116ServiceCode("01.07")
+                .cityTaxCode("123")
+                .issRate(new BigDecimal("5.00"))
+                .issWithheld(false)
+                .build();
+        CatalogServiceItemCreateRequest request = CatalogServiceItemCreateRequest.builder()
+                .internalCode("SRV-001")
+                .description("Consultoria")
+                .unitPrice(new BigDecimal("200.00"))
+                .unitOfMeasure("HR")
+                .fiscalData(fiscalData)
+                .build();
 
-        CatalogItemResponse expectedResponse = new CatalogItemResponse(
-                2L, 10L, CatalogItemType.SERVICE, "SRV-001", "ACTIVE", "Consultoria",
-                new BigDecimal("200.00"), "HR", null, null,
-                LocalDateTime.now(), LocalDateTime.now()
-        );
+        CatalogItemResponse expectedResponse = CatalogItemResponse.builder()
+                .id(2L)
+                .companyId(10L)
+                .type(CatalogItemType.SERVICE)
+                .internalCode("SRV-001")
+                .status("ACTIVE")
+                .description("Consultoria")
+                .unitPrice(new BigDecimal("200.00"))
+                .unitOfMeasure("HR")
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
 
         when(catalogItemService.saveService(request, 10L)).thenReturn(expectedResponse);
 
@@ -91,23 +129,40 @@ class CatalogItemControllerTest {
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(2L, response.getBody().id());
+        assertEquals(2L, response.getBody().getId());
         verify(catalogItemService).saveService(request, 10L);
     }
 
     @Test
     void shouldUpdatePhysicalCatalogItemAndReturnOk() {
-        CatalogPhysicalItemUpdateRequest request = new CatalogPhysicalItemUpdateRequest(
-                "PROD-001-ALT", "Monitor Alterado", new BigDecimal("1300.00"), "UN",
-                "85285200", "5102", "102", "SEM GTIN", null, 0,
-                BigDecimal.ZERO, null, null, null
-        );
+        CatalogPhysicalItemRequest fiscalData = CatalogPhysicalItemRequest.builder()
+                .ncm("85285200")
+                .defaultCfop("5102")
+                .defaultCsosn("102")
+                .gtinEan("SEM GTIN")
+                .origin(0)
+                .defaultIcmsCreditRate(BigDecimal.ZERO)
+                .build();
+        CatalogPhysicalItemUpdateRequest request = CatalogPhysicalItemUpdateRequest.builder()
+                .internalCode("PROD-001-ALT")
+                .description("Monitor Alterado")
+                .unitPrice(new BigDecimal("1300.00"))
+                .unitOfMeasure("UN")
+                .fiscalData(fiscalData)
+                .build();
 
-        CatalogItemResponse expectedResponse = new CatalogItemResponse(
-                1L, 10L, CatalogItemType.PHYSICAL, "PROD-001-ALT", "ACTIVE", "Monitor Alterado",
-                new BigDecimal("1300.00"), "UN", null, null,
-                LocalDateTime.now(), LocalDateTime.now()
-        );
+        CatalogItemResponse expectedResponse = CatalogItemResponse.builder()
+                .id(1L)
+                .companyId(10L)
+                .type(CatalogItemType.PHYSICAL)
+                .internalCode("PROD-001-ALT")
+                .status("ACTIVE")
+                .description("Monitor Alterado")
+                .unitPrice(new BigDecimal("1300.00"))
+                .unitOfMeasure("UN")
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
 
         when(catalogItemService.updatePhysical(1L, request, 10L)).thenReturn(expectedResponse);
 
@@ -115,22 +170,38 @@ class CatalogItemControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals("Monitor Alterado", response.getBody().description());
+        assertEquals("Monitor Alterado", response.getBody().getDescription());
         verify(catalogItemService).updatePhysical(1L, request, 10L);
     }
 
     @Test
     void shouldUpdateServiceCatalogItemAndReturnOk() {
-        CatalogServiceItemUpdateRequest request = new CatalogServiceItemUpdateRequest(
-                "SRV-001-ALT", "Consultoria Avançada", new BigDecimal("350.00"), "HR",
-                "01.07", "123", new BigDecimal("5.00"), true
-        );
+        CatalogServiceItemRequest fiscalData = CatalogServiceItemRequest.builder()
+                .lc116ServiceCode("01.07")
+                .cityTaxCode("123")
+                .issRate(new BigDecimal("5.00"))
+                .issWithheld(true)
+                .build();
+        CatalogServiceItemUpdateRequest request = CatalogServiceItemUpdateRequest.builder()
+                .internalCode("SRV-001-ALT")
+                .description("Consultoria Avançada")
+                .unitPrice(new BigDecimal("350.00"))
+                .unitOfMeasure("HR")
+                .fiscalData(fiscalData)
+                .build();
 
-        CatalogItemResponse expectedResponse = new CatalogItemResponse(
-                2L, 10L, CatalogItemType.SERVICE, "SRV-001-ALT", "ACTIVE", "Consultoria Avançada",
-                new BigDecimal("350.00"), "HR", null, null,
-                LocalDateTime.now(), LocalDateTime.now()
-        );
+        CatalogItemResponse expectedResponse = CatalogItemResponse.builder()
+                .id(2L)
+                .companyId(10L)
+                .type(CatalogItemType.SERVICE)
+                .internalCode("SRV-001-ALT")
+                .status("ACTIVE")
+                .description("Consultoria Avançada")
+                .unitPrice(new BigDecimal("350.00"))
+                .unitOfMeasure("HR")
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
 
         when(catalogItemService.updateService(2L, request, 10L)).thenReturn(expectedResponse);
 
@@ -138,8 +209,55 @@ class CatalogItemControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals("Consultoria Avançada", response.getBody().description());
+        assertEquals("Consultoria Avançada", response.getBody().getDescription());
         verify(catalogItemService).updateService(2L, request, 10L);
+    }
+
+    @Test
+    void shouldAllowNullFiscalDataAndRequireAllMandatoryFiscalFieldsWhenInformed() {
+        // Sem fiscalData -> válido
+        assertTrue(validator.validate(new CatalogPhysicalItemCreateRequest(
+                "PROD-001", "Monitor", new BigDecimal("1200.00"), "UN", null
+        )).isEmpty());
+        assertTrue(validator.validate(new CatalogPhysicalItemUpdateRequest(
+                "PROD-001", "Monitor", new BigDecimal("1200.00"), "UN", null
+        )).isEmpty());
+        assertTrue(validator.validate(new CatalogServiceItemCreateRequest(
+                "SRV-001", "Consultoria", new BigDecimal("200.00"), "HR", null
+        )).isEmpty());
+        assertTrue(validator.validate(new CatalogServiceItemUpdateRequest(
+                "SRV-001", "Consultoria", new BigDecimal("200.00"), "HR", null
+        )).isEmpty());
+
+        // Com fiscalData informado porém faltando obrigatórios (ncm e defaultCfop) -> inválido
+        CatalogPhysicalItemRequest incompletePhysical = CatalogPhysicalItemRequest.builder()
+                .defaultCsosn("102")
+                .origin(0)
+                .build();
+        Set<ConstraintViolation<CatalogPhysicalItemCreateRequest>> physicalCreateViolations = validator.validate(
+                new CatalogPhysicalItemCreateRequest("PROD-001", "Monitor", new BigDecimal("1200.00"), "UN", incompletePhysical)
+        );
+        assertEquals(2, physicalCreateViolations.size());
+
+        Set<ConstraintViolation<CatalogPhysicalItemUpdateRequest>> physicalUpdateViolations = validator.validate(
+                new CatalogPhysicalItemUpdateRequest("PROD-001", "Monitor", new BigDecimal("1200.00"), "UN", incompletePhysical)
+        );
+        assertEquals(2, physicalUpdateViolations.size());
+
+        // Com fiscalData informado porém faltando obrigatórios (lc116ServiceCode e issRate) -> inválido
+        CatalogServiceItemRequest incompleteService = CatalogServiceItemRequest.builder()
+                .cityTaxCode("123")
+                .issWithheld(false)
+                .build();
+        Set<ConstraintViolation<CatalogServiceItemCreateRequest>> serviceCreateViolations = validator.validate(
+                new CatalogServiceItemCreateRequest("SRV-001", "Consultoria", new BigDecimal("200.00"), "HR", incompleteService)
+        );
+        assertEquals(2, serviceCreateViolations.size());
+
+        Set<ConstraintViolation<CatalogServiceItemUpdateRequest>> serviceUpdateViolations = validator.validate(
+                new CatalogServiceItemUpdateRequest("SRV-001", "Consultoria", new BigDecimal("200.00"), "HR", incompleteService)
+        );
+        assertEquals(2, serviceUpdateViolations.size());
     }
 
     @Test
@@ -165,11 +283,18 @@ class CatalogItemControllerTest {
 
     @Test
     void shouldFindByIdAndReturnOk() {
-        CatalogItemResponse expectedResponse = new CatalogItemResponse(
-                1L, 10L, CatalogItemType.PHYSICAL, "PROD-001", "ACTIVE", "Monitor",
-                new BigDecimal("1200.00"), "UN", null, null,
-                LocalDateTime.now(), LocalDateTime.now()
-        );
+        CatalogItemResponse expectedResponse = CatalogItemResponse.builder()
+                .id(1L)
+                .companyId(10L)
+                .type(CatalogItemType.PHYSICAL)
+                .internalCode("PROD-001")
+                .status("ACTIVE")
+                .description("Monitor")
+                .unitPrice(new BigDecimal("1200.00"))
+                .unitOfMeasure("UN")
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
 
         when(catalogItemService.findById(1L, 10L)).thenReturn(expectedResponse);
 
@@ -177,7 +302,7 @@ class CatalogItemControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(1L, response.getBody().id());
+        assertEquals(1L, response.getBody().getId());
         verify(catalogItemService).findById(1L, 10L);
     }
 

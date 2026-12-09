@@ -49,20 +49,13 @@ public class ReceivableController {
         return ResponseEntity.ok(response);
     }
 
-    @PutMapping("/{receivableId}/transactions/{transactionId}")
-    public ResponseEntity<ReceivableResponse> updatePaymentTransaction(
-            @PathVariable Long receivableId,
+    @DeleteMapping("/transactions/{transactionId}")
+    public ResponseEntity<Void> deletePaymentTransaction(
             @PathVariable Long transactionId,
-            @RequestBody @Valid PaymentTransactionUpdateRequest request,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        ReceivableResponse response = receivedService.updatePaymentTransaction(
-                userPrincipal.getCompanyId(),
-                receivableId,
-                transactionId,
-                request
-        );
-        return ResponseEntity.ok(response);
+        receivedService.deletePaymentTransaction(userPrincipal.getCompanyId(), transactionId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{receivableId}/pay")
@@ -75,12 +68,21 @@ public class ReceivableController {
         return ResponseEntity.ok(response);
     }
 
-    @DeleteMapping("/{receivableId}")
+    @PostMapping("/{receivableId}/cancel")
     public ResponseEntity<Void> cancelReceivable(
             @PathVariable Long receivableId,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
         receivedService.cancelReceivable(userPrincipal.getCompanyId(), receivableId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{receivableId}")
+    public ResponseEntity<Void> deleteReceivable(
+            @PathVariable Long receivableId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        receivedService.deleteReceivable(userPrincipal.getCompanyId(), receivableId);
         return ResponseEntity.noContent().build();
     }
 

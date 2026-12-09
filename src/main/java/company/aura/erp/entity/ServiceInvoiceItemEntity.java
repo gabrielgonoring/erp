@@ -1,5 +1,6 @@
 package company.aura.erp.entity;
 
+import company.aura.erp.enums.ServiceInvoiceItemStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -48,4 +49,8 @@ public class ServiceInvoiceItemEntity {
     @Builder.Default
     @Column(name = "deductions_amount", precision = 12, scale = 2)
     private BigDecimal deductionsAmount = BigDecimal.ZERO;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private ServiceInvoiceItemStatus status;
 }

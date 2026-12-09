@@ -21,6 +21,13 @@ public interface CommissionEntryRepository extends JpaRepository<CommissionEntry
 
     boolean existsByCompanyIdAndSourceTypeAndSourceItemId(Long companyId, CommissionSourceType sourceType, Long sourceItemId);
 
+    boolean existsByCompanyIdAndSourceTypeAndSourceItemIdAndIdNot(
+            Long companyId,
+            CommissionSourceType sourceType,
+            Long sourceItemId,
+            Long id
+    );
+
     boolean existsByCompanyIdAndSourceTypeAndSourceDocumentIdAndStatusNot(
             Long companyId,
             CommissionSourceType sourceType,
@@ -58,6 +65,7 @@ public interface CommissionEntryRepository extends JpaRepository<CommissionEntry
                 SELECT e
                 FROM CommissionEntryEntity e
                 WHERE e.companyId = :companyId
+                  AND e.status <> company.aura.erp.enums.CommissionEntryStatus.DELETED
                   AND (:collaboratorId IS NULL OR e.collaboratorId = :collaboratorId)
                   AND (:statementId IS NULL OR e.statementId = :statementId)
                   AND (:hasStatuses = false OR e.status IN (:statuses))
@@ -73,6 +81,7 @@ public interface CommissionEntryRepository extends JpaRepository<CommissionEntry
                 SELECT count(e)
                 FROM CommissionEntryEntity e
                 WHERE e.companyId = :companyId
+                  AND e.status <> company.aura.erp.enums.CommissionEntryStatus.DELETED
                   AND (:collaboratorId IS NULL OR e.collaboratorId = :collaboratorId)
                   AND (:statementId IS NULL OR e.statementId = :statementId)
                   AND (:hasStatuses = false OR e.status IN (:statuses))

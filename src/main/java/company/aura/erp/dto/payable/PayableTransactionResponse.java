@@ -1,5 +1,6 @@
 package company.aura.erp.dto.payable;
 
+import company.aura.erp.enums.PayableTransactionStatus;
 import company.aura.erp.enums.PayableTransactionType;
 import company.aura.erp.enums.PaymentMethod;
 import lombok.AllArgsConstructor;
@@ -24,5 +25,6 @@ public class PayableTransactionResponse {
     private PaymentMethod paymentMethod;
     private String receiptUrl;
     private String notes;
+    private PayableTransactionStatus status;
     private LocalDateTime createdAt;
 }

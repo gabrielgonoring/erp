@@ -1,6 +1,7 @@
 package company.aura.erp.entity;
 
 import company.aura.erp.enums.ServiceOrderUpdateEventType;
+import company.aura.erp.enums.ServiceOrderUpdateStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -33,6 +34,10 @@ public class ServiceOrderUpdateEntity {
 
     @Column(name = "description", nullable = false, columnDefinition = "TEXT")
     private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private ServiceOrderUpdateStatus status;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

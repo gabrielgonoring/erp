@@ -4,6 +4,7 @@ import company.aura.erp.dto.dashboard.ReceivablesKpiSummary;
 import company.aura.erp.dto.job.ReceivableDueNotice;
 import company.aura.erp.dto.order.ReceivableSummaryResponse;
 import company.aura.erp.entity.ReceivableEntity;
+import company.aura.erp.enums.PayableStatus;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.ReceivableStatus;
 import org.springframework.data.domain.Page;
@@ -20,9 +21,9 @@ import java.util.Optional;
 @Repository
 public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Long> {
 
-    List<ReceivableEntity> findByOrderId(Long orderId);
+    List<ReceivableEntity> findByOrderIdAndStatusNotIn(Long orderId, List<ReceivableStatus> status);
 
-    List<ReceivableEntity> findByServiceOrderId(Long serviceOrderId);
+    List<ReceivableEntity> findByServiceOrderIdAndStatusNotIn(Long serviceOrderId,  List<PayableStatus> status);
 
     boolean existsByOrderIdAndCompanyIdAndStatusNot(Long orderId, Long companyId, ReceivableStatus status);
 
@@ -72,6 +73,7 @@ public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Lo
                 FROM ReceivableEntity r
                 LEFT JOIN PartnerEntity p ON r.partnerId = p.id
                 WHERE r.companyId = :companyId
+                  AND r.status <> company.aura.erp.enums.ReceivableStatus.DELETED
                   AND (:search IS NULL OR :search = '' OR
                        LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR
                        (p.document IS NOT NULL AND LOWER(p.document) LIKE LOWER(CONCAT('%', :search, '%'))))
@@ -86,6 +88,7 @@ public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Lo
                 FROM ReceivableEntity r
                 LEFT JOIN PartnerEntity p ON r.partnerId = p.id
                 WHERE r.companyId = :companyId
+                  AND r.status <> company.aura.erp.enums.ReceivableStatus.DELETED
                   AND (:search IS NULL OR :search = '' OR
                        LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR
                        (p.document IS NOT NULL AND LOWER(p.document) LIKE LOWER(CONCAT('%', :search, '%'))))

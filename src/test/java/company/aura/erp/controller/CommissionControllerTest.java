@@ -1,11 +1,10 @@
 package company.aura.erp.controller;
 
 import company.aura.erp.dto.commission.*;
-import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.enums.CommissionEntryStatus;
+import company.aura.erp.enums.CommissionRuleSource;
 import company.aura.erp.enums.CommissionSourceType;
 import company.aura.erp.enums.CommissionStatementStatus;
-import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.security.UserPrincipal;
 import company.aura.erp.service.CommissionService;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
@@ -51,6 +51,35 @@ class CommissionControllerTest {
                 .name("Admin")
                 .authorities(Collections.emptyList())
                 .build();
+    }
+
+    @Test
+    @DisplayName("POST /api/commissions/entries — Deve criar lançamento de comissão e retornar HTTP 201")
+    void shouldCreateEntry() {
+        CommissionEntryCreateRequest request = CommissionEntryCreateRequest.builder()
+                .collaboratorId(5L)
+                .sourceType(CommissionSourceType.MANUAL)
+                .itemDescription("Comissão manual")
+                .baseAmount(new BigDecimal("200.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .occurredAt(LocalDateTime.of(2026, 11, 20, 14, 0))
+                .build();
+        CommissionEntryResponse expected = CommissionEntryResponse.builder()
+                .id(1L)
+                .collaboratorId(5L)
+                .sourceType(CommissionSourceType.MANUAL)
+                .ruleSource(CommissionRuleSource.MANUAL)
+                .commissionAmount(new BigDecimal("20.00"))
+                .status(CommissionEntryStatus.PENDING)
+                .build();
+
+        when(commissionService.createEntry(request, 10L)).thenReturn(expected);
+
+        ResponseEntity<CommissionEntryResponse> response = commissionController.createEntry(request, userPrincipal);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(commissionService).createEntry(request, 10L);
     }
 
     @Test
@@ -86,6 +115,32 @@ class CommissionControllerTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(expected, response.getBody());
         verify(commissionService).findEntryById(1L, 10L);
+    }
+
+    @Test
+    @DisplayName("PUT /api/commissions/entries/{entryId} — Deve editar lançamento de comissão pendente")
+    void shouldUpdateEntry() {
+        CommissionEntryUpdateRequest request = CommissionEntryUpdateRequest.builder()
+                .collaboratorId(5L)
+                .itemDescription("Serviço atualizado")
+                .baseAmount(new BigDecimal("250.00"))
+                .appliedPercentage(new BigDecimal("10.00"))
+                .commissionAmount(new BigDecimal("25.00"))
+                .occurredAt(LocalDateTime.of(2026, 11, 20, 14, 0))
+                .build();
+        CommissionEntryResponse expected = CommissionEntryResponse.builder()
+                .id(1L)
+                .commissionAmount(new BigDecimal("25.00"))
+                .status(CommissionEntryStatus.PENDING)
+                .build();
+
+        when(commissionService.updateEntry(1L, request, 10L)).thenReturn(expected);
+
+        ResponseEntity<CommissionEntryResponse> response = commissionController.updateEntry(1L, request, userPrincipal);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(commissionService).updateEntry(1L, request, 10L);
     }
 
     @Test
@@ -168,26 +223,6 @@ class CommissionControllerTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(expected, response.getBody());
         verify(commissionService).approveStatement(10L, 10L);
-    }
-
-    @Test
-    @DisplayName("POST /api/commissions/statements/{statementId}/pay — Deve registrar pagamento do fechamento")
-    void shouldPayStatement() {
-        PayableTransactionRequest request = new PayableTransactionRequest(
-                new BigDecimal("150.00"), PaymentMethod.PIX, null, null, "Pgto comissão"
-        );
-        CommissionStatementResponse expected = CommissionStatementResponse.builder()
-                .id(10L)
-                .status(CommissionStatementStatus.PAID)
-                .build();
-
-        when(commissionService.payStatement(10L, request, 10L)).thenReturn(expected);
-
-        ResponseEntity<CommissionStatementResponse> response = commissionController.payStatement(10L, request, userPrincipal);
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(expected, response.getBody());
-        verify(commissionService).payStatement(10L, request, 10L);
     }
 
     @Test

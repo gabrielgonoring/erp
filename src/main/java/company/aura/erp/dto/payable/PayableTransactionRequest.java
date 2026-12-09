@@ -34,16 +34,4 @@ public class PayableTransactionRequest {
 
     @Size(max = 255, message = "As observações devem ter no máximo 255 caracteres.")
     private String notes;
-
-    private PayableTransactionType transactionType;
-
-    public PayableTransactionRequest(
-            BigDecimal amountPaid,
-            PaymentMethod paymentMethod,
-            LocalDateTime paidAt,
-            String receiptUrl,
-            String notes
-    ) {
-        this(amountPaid, paymentMethod, paidAt, receiptUrl, notes, PayableTransactionType.PAYMENT);
-    }
 }

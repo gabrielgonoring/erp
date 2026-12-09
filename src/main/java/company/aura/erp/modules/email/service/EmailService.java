@@ -12,6 +12,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.StringSubstitutor;
 import org.springframework.stereotype.Service;
 
+import java.util.IllegalFormatCodePointException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +38,14 @@ public class EmailService {
         }
 
         try {
+            Long companyId = (request.getCompany() != null) ? request.getCompany().getId() : null;
+            Optional<CompanyEmailConfigEntity> companyEmailConfigOpt = companyEmailService.resolveActiveConfig(companyId, type);
+
+            if (!type.getInternal() && companyEmailConfigOpt.isEmpty()){
+                log.info("sendNotification() - END - this notification type is disabled for this company - companyId: {}", companyId);
+                return;
+            }
+
             Map<String, String> replacers = getReplacersByNotificationType(type, request);
 
             EmailTemplate emailTemplate = templateResolverService.getEmailTemplate(type);
@@ -46,11 +55,6 @@ public class EmailService {
             String htmlBody = StringSubstitutor.replace(emailTemplate.getHtml(), replacers);
 
             List<DownloadedAttachment> downloadedAttachments = attachmentService.downloadAttachments(request.getAttachment());
-
-            Long companyId = (request.getCompany() != null) ? request.getCompany().getId() : null;
-            Optional<CompanyEmailConfigEntity> companyEmailConfigOpt = companyEmailService.resolveActiveConfig(companyId, type);
-
-            log.info("sendNotification() - Sending email - type={}, recipientEmail={}, companyId={}, customSender={}, subject={}, attachmentsCount={}", type, recipientEmail, companyId, companyEmailConfigOpt.isPresent(), subject, downloadedAttachments != null ? downloadedAttachments.size() : 0);
 
             String resp;
 
@@ -67,6 +71,7 @@ public class EmailService {
             throw ex;
         }
     }
+
 
     private Map<String, String> getReplacersByNotificationType(NotificationType type, NotificationRequest request) {
         log.info("getReplacersByNotificationType() - START - type={}", type);

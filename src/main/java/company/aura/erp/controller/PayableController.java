@@ -5,6 +5,7 @@ import company.aura.erp.dto.payable.PayableRequest;
 import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.dto.payable.PayableSummaryResponse;
 import company.aura.erp.dto.payable.PayableTransactionRequest;
+import company.aura.erp.dto.payable.PayableUpdateRequest;
 import company.aura.erp.enums.PayableStatus;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.security.UserPrincipal;
@@ -42,6 +43,25 @@ public class PayableController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PutMapping("/{payableId}")
+    public ResponseEntity<PayableResponse> updatePayable(
+            @PathVariable Long payableId,
+            @RequestBody @Valid PayableUpdateRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        PayableResponse response = payableService.updatePayable(userPrincipal.getCompanyId(), payableId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/transactions/{transactionId}")
+    public ResponseEntity<Void> deletePayableTransaction(
+            @PathVariable Long transactionId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        payableService.deletePayableTransaction(userPrincipal.getCompanyId(), transactionId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{payableId}/pay")
     public ResponseEntity<PayableResponse> payPayable(
             @PathVariable Long payableId,
@@ -52,12 +72,21 @@ public class PayableController {
         return ResponseEntity.ok(response);
     }
 
-    @DeleteMapping("/{payableId}")
+    @PostMapping("/{payableId}/cancel")
     public ResponseEntity<Void> cancelPayable(
             @PathVariable Long payableId,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
         payableService.cancelPayable(userPrincipal.getCompanyId(), payableId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{payableId}")
+    public ResponseEntity<Void> deletePayable(
+            @PathVariable Long payableId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        payableService.deletePayable(userPrincipal.getCompanyId(), payableId);
         return ResponseEntity.noContent().build();
     }
 

@@ -1,7 +1,6 @@
 package company.aura.erp.controller;
 
 import company.aura.erp.dto.commission.*;
-import company.aura.erp.dto.payable.PayableTransactionRequest;
 import company.aura.erp.enums.CommissionEntryStatus;
 import company.aura.erp.enums.CommissionSourceType;
 import company.aura.erp.enums.CommissionStatementStatus;
@@ -28,6 +27,15 @@ import java.util.List;
 public class CommissionController {
 
     private final CommissionService commissionService;
+
+    @PostMapping("/entries")
+    public ResponseEntity<CommissionEntryResponse> createEntry(
+            @RequestBody @Valid CommissionEntryCreateRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        CommissionEntryResponse response = commissionService.createEntry(request, userPrincipal.getCompanyId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
 
     @GetMapping("/entries")
     public ResponseEntity<Page<CommissionEntryResponse>> listEntries(
@@ -64,7 +72,17 @@ public class CommissionController {
         return ResponseEntity.ok(response);
     }
 
-    @DeleteMapping("/entries/{entryId}")
+    @PutMapping("/entries/{entryId}")
+    public ResponseEntity<CommissionEntryResponse> updateEntry(
+            @PathVariable Long entryId,
+            @RequestBody @Valid CommissionEntryUpdateRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        CommissionEntryResponse response = commissionService.updateEntry(entryId, request, userPrincipal.getCompanyId());
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/entries/{entryId}/cancel")
     public ResponseEntity<Void> cancelEntry(
             @PathVariable Long entryId,
             @AuthenticationPrincipal UserPrincipal userPrincipal
@@ -122,17 +140,7 @@ public class CommissionController {
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/statements/{statementId}/pay")
-    public ResponseEntity<CommissionStatementResponse> payStatement(
-            @PathVariable Long statementId,
-            @RequestBody @Valid PayableTransactionRequest request,
-            @AuthenticationPrincipal UserPrincipal userPrincipal
-    ) {
-        CommissionStatementResponse response = commissionService.payStatement(statementId, request, userPrincipal.getCompanyId());
-        return ResponseEntity.ok(response);
-    }
-
-    @DeleteMapping("/statements/{statementId}")
+    @PostMapping("/statements/{statementId}/cancel")
     public ResponseEntity<Void> cancelStatement(
             @PathVariable Long statementId,
             @AuthenticationPrincipal UserPrincipal userPrincipal

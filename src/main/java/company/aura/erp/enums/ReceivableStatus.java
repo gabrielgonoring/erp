@@ -5,5 +5,6 @@ public enum ReceivableStatus {
     PARTIALLY_PAID,
     PAID,
     OVERDUE,
-    CANCELED
+    CANCELED,
+    DELETED
 }

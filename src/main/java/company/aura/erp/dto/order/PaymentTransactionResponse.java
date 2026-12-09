@@ -1,6 +1,7 @@
 package company.aura.erp.dto.order;
 
 import company.aura.erp.enums.PaymentMethod;
+import company.aura.erp.enums.PaymentTransactionStatus;
 import company.aura.erp.enums.PaymentTransactionType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,5 +27,6 @@ public class PaymentTransactionResponse {
     private String cardBrand;
     private String nsuAuthorization;
     private String notes;
+    private PaymentTransactionStatus status;
     private LocalDateTime createdAt;
 }

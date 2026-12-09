@@ -2,12 +2,14 @@ package company.aura.erp.controller;
 
 import company.aura.erp.dto.invoice.InvoiceCatalogItemsImportResponse;
 import company.aura.erp.dto.invoice.InvoiceCreateOrderRequest;
+import company.aura.erp.dto.invoice.InvoiceCreatePayableRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCarrierRequest;
 import company.aura.erp.dto.invoice.InvoiceImportCatalogItemsRequest;
 import company.aura.erp.dto.invoice.InvoiceResponse;
 import company.aura.erp.dto.invoice.InvoiceUrlResponse;
 import company.aura.erp.dto.order.OrderResponse;
 import company.aura.erp.dto.partner.PartnerResponse;
+import company.aura.erp.dto.payable.PayableResponse;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.security.UserPrincipal;
 import company.aura.erp.service.InvoiceService;
@@ -78,6 +80,15 @@ public class InvoiceController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PostMapping("/xml/payable")
+    public ResponseEntity<List<PayableResponse>> createPayableFromXml(
+            @RequestBody @Valid InvoiceCreatePayableRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        List<PayableResponse> response = invoiceXmlImportService.createPayablesFromInvoice(request, userPrincipal);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<InvoiceResponse> findById(
             @PathVariable Long id,
@@ -127,4 +138,12 @@ public class InvoiceController {
         return ResponseEntity.ok(new InvoiceUrlResponse(temporaryUrl));
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteInvoice(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        invoiceService.deleteInvoice(id, userPrincipal);
+        return ResponseEntity.accepted().build();
+    }
 }

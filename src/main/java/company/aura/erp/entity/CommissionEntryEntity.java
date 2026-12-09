@@ -41,10 +41,10 @@ public class CommissionEntryEntity {
     @Column(name = "source_type", nullable = false, length = 20)
     private CommissionSourceType sourceType;
 
-    @Column(name = "source_document_id", nullable = false)
+    @Column(name = "source_document_id")
     private Long sourceDocumentId;
 
-    @Column(name = "source_item_id", nullable = false)
+    @Column(name = "source_item_id")
     private Long sourceItemId;
 
     @Column(name = "catalog_item_id")

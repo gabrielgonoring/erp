@@ -38,21 +38,21 @@ public class OrderItemMapper {
 
         String rawDescription = StringUtils.isNotBlank(xmlItem.getDescription())
                 ? xmlItem.getDescription().trim()
-                : catalogItem.description();
+                : catalogItem.getDescription();
         String description = rawDescription != null && rawDescription.length() > 255
                 ? rawDescription.substring(0, 255)
                 : rawDescription;
 
         BigDecimal unitPrice = xmlItem.getUnitPrice() != null && xmlItem.getUnitPrice().compareTo(BigDecimal.ZERO) > 0
                 ? xmlItem.getUnitPrice()
-                : catalogItem.unitPrice();
+                : catalogItem.getUnitPrice();
 
         BigDecimal discountAmount = xmlItem.getDiscountAmount() != null && xmlItem.getDiscountAmount().compareTo(BigDecimal.ZERO) >= 0
                 ? xmlItem.getDiscountAmount()
                 : BigDecimal.ZERO;
 
         return OrderItemCreateRequest.builder()
-                .catalogItemId(catalogItem.id())
+                .catalogItemId(catalogItem.getId())
                 .description(description)
                 .quantity(xmlItem.getQuantity())
                 .unitPrice(unitPrice)

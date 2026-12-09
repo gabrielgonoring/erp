@@ -2,7 +2,6 @@ package company.aura.erp.service;
 
 import company.aura.erp.modules.email.domain.template.EmailTemplate;
 import company.aura.erp.modules.email.enumerate.NotificationType;
-import company.aura.erp.modules.email.exception.NotificationException;
 import company.aura.erp.modules.email.service.TemplateResolverService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,15 +13,9 @@ class TemplateResolverServiceTest {
     private final TemplateResolverService templateResolverService = new TemplateResolverService();
 
     @Test
-    @DisplayName("Deve resolver template e mensagem de texto para todos os tipos de notificação enviáveis")
+    @DisplayName("Deve resolver template e mensagem de texto para todos os tipos de notificação")
     void shouldResolveTemplateAndTextForAllNotificationTypes() {
         for (NotificationType type : NotificationType.values()) {
-            if (type == NotificationType.DEFAULT) {
-                assertThrows(NotificationException.class, () -> templateResolverService.getEmailTemplate(type));
-                assertThrows(NotificationException.class, () -> templateResolverService.getTextMessage(type));
-                continue;
-            }
-
             EmailTemplate template = templateResolverService.getEmailTemplate(type);
             String textMessage = templateResolverService.getTextMessage(type);
 
@@ -34,6 +27,44 @@ class TemplateResolverServiceTest {
             assertNotNull(textMessage);
             assertFalse(textMessage.isBlank());
         }
+    }
+
+    @Test
+    @DisplayName("Deve conter os placeholders esperados no template INSTALLMENT_NOTIFY")
+    void shouldContainExpectedPlaceholdersInInstallmentNotifyTemplate() {
+        EmailTemplate template = templateResolverService.getEmailTemplate(NotificationType.INSTALLMENT_NOTIFY);
+        String textMessage = templateResolverService.getTextMessage(NotificationType.INSTALLMENT_NOTIFY);
+
+        assertTrue(template.getSubject().contains("${orderId}"));
+        assertTrue(template.getSubject().contains("${installmentNumber}"));
+
+        assertTrue(template.getHtml().contains("${customerName}"));
+        assertTrue(template.getHtml().contains("${installmentNumber}"));
+        assertTrue(template.getHtml().contains("${orderId}"));
+        assertTrue(template.getHtml().contains("${installmentDueDate}"));
+        assertTrue(template.getHtml().contains("${amount}"));
+        assertTrue(template.getHtml().contains("${paymentMethod}"));
+
+        assertTrue(textMessage.contains("${customerName}"));
+        assertTrue(textMessage.contains("${installmentNumber}"));
+        assertTrue(textMessage.contains("${orderId}"));
+        assertTrue(textMessage.contains("${installmentDueDate}"));
+        assertTrue(textMessage.contains("${amount}"));
+        assertTrue(textMessage.contains("${paymentMethod}"));
+    }
+
+    @Test
+    @DisplayName("Deve conter os placeholders esperados no template FORGOT_PASSWORD")
+    void shouldContainExpectedPlaceholdersInForgotPasswordTemplate() {
+        EmailTemplate template = templateResolverService.getEmailTemplate(NotificationType.FORGOT_PASSWORD);
+        String textMessage = templateResolverService.getTextMessage(NotificationType.FORGOT_PASSWORD);
+
+        assertFalse(template.getSubject().isBlank());
+        assertTrue(template.getHtml().contains("${customerName}"));
+        assertTrue(template.getHtml().contains("${changePasswordUrl}"));
+
+        assertTrue(textMessage.contains("${customerName}"));
+        assertTrue(textMessage.contains("${changePasswordUrl}"));
     }
 
     @Test

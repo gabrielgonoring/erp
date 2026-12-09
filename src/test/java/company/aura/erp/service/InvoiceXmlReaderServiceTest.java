@@ -1,5 +1,6 @@
 package company.aura.erp.service;
 
+import company.aura.erp.dto.invoice.ResolvedInvoicePartner;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.EnvironmentType;
@@ -634,7 +635,7 @@ class InvoiceXmlReaderServiceTest {
                 .email("user@company.com")
                 .authorities(Collections.emptyList())
                 .build();
-        InvoiceEntity entity = InvoiceMapper.buildInvoiceEntity(user, 5L, parsed, "https://r2/nfse.xml", "https://r2/nfse.pdf");
+        InvoiceEntity entity = InvoiceMapper.buildInvoiceEntity(user, 5L, new ResolvedInvoicePartner(parsed.getRecipient(), false), parsed, "https://r2/nfse.xml", "https://r2/nfse.pdf");
         assertEquals(DocumentType.NFSE, entity.getDocumentType());
         assertEquals(550, entity.getInvoiceNumber());
         assertEquals("ABC1-9988", entity.getAuthorizationProtocol());
@@ -691,7 +692,7 @@ class InvoiceXmlReaderServiceTest {
                 .email("user@company.com")
                 .authorities(Collections.emptyList())
                 .build();
-        InvoiceEntity entity = InvoiceMapper.buildInvoiceEntity(user, 5L, parsed, "https://r2/nfse-nac.xml", "https://r2/nfse-nac.pdf");
+        InvoiceEntity entity = InvoiceMapper.buildInvoiceEntity(user, 5L, new ResolvedInvoicePartner(parsed.getRecipient(), false), parsed, "https://r2/nfse-nac.xml", "https://r2/nfse-nac.pdf");
         assertEquals("35503082212345678000195000000000012326111234567890", entity.getAccessKey());
     }
 
@@ -842,7 +843,7 @@ class InvoiceXmlReaderServiceTest {
                 .build();
 
         InvoiceEntity invoiceEntity = InvoiceMapper.buildInvoiceEntity(
-                user, 5L, parsed, "https://r2/nfe.xml", "https://r2/danfe.pdf"
+                user, 5L, new ResolvedInvoicePartner(parsed.getRecipient(), false), parsed, "https://r2/nfe.xml", "https://r2/danfe.pdf"
         );
 
         assertNotNull(invoiceEntity);

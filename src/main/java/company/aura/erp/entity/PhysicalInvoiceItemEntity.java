@@ -1,5 +1,6 @@
 package company.aura.erp.entity;
 
+import company.aura.erp.enums.PhysicalInvoiceItemStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -59,4 +60,8 @@ public class PhysicalInvoiceItemEntity {
     @Builder.Default
     @Column(name = "cofins_cst", length = 2)
     private String cofinsCst = "49";
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 45)
+    private PhysicalInvoiceItemStatus status;
 }

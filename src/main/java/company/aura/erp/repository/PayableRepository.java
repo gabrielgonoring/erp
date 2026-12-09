@@ -43,6 +43,7 @@ public interface PayableRepository extends JpaRepository<PayableEntity, Long> {
                 LEFT JOIN PartnerEntity p ON py.partnerId = p.id
                 LEFT JOIN CollaboratorEntity c ON py.collaboratorId = c.id
                 WHERE py.companyId = :companyId
+                  AND py.status <> company.aura.erp.enums.PayableStatus.DELETED
                   AND (:search IS NULL OR :search = '' OR
                        LOWER(py.description) LIKE LOWER(CONCAT('%', :search, '%')) OR
                        (p.name IS NOT NULL AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))) OR
@@ -61,6 +62,7 @@ public interface PayableRepository extends JpaRepository<PayableEntity, Long> {
                 LEFT JOIN PartnerEntity p ON py.partnerId = p.id
                 LEFT JOIN CollaboratorEntity c ON py.collaboratorId = c.id
                 WHERE py.companyId = :companyId
+                  AND py.status <> company.aura.erp.enums.PayableStatus.DELETED
                   AND (:search IS NULL OR :search = '' OR
                        LOWER(py.description) LIKE LOWER(CONCAT('%', :search, '%')) OR
                        (p.name IS NOT NULL AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))) OR
@@ -88,4 +90,5 @@ public interface PayableRepository extends JpaRepository<PayableEntity, Long> {
             @Param("paymentMethods") List<PaymentMethod> paymentMethods,
             Pageable pageable
     );
+
 }

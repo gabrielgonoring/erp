@@ -107,6 +107,32 @@ public class PartnerService {
         return response;
     }
 
+    @Transactional
+    public void ensureRole(Long partnerId, Long companyId, boolean asCustomer, boolean asSupplier) {
+        log.info("ensureRole() - START - partnerId={}, companyId={}, asCustomer={}, asSupplier={}",
+                partnerId, companyId, asCustomer, asSupplier);
+
+        PartnerEntity partner = partnerRepository.findByIdAndCompanyIdAndStatusNot(partnerId, companyId, PartnerStatus.DELETED.name())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Parceiro não encontrado com ID: " + partnerId));
+
+        boolean updated = false;
+        if (asCustomer && !Boolean.TRUE.equals(partner.getIsCustomer())) {
+            partner.setIsCustomer(true);
+            updated = true;
+        }
+        if (asSupplier && !Boolean.TRUE.equals(partner.getIsSupplier())) {
+            partner.setIsSupplier(true);
+            updated = true;
+        }
+
+        if (updated) {
+            partnerRepository.save(partner);
+        }
+
+        log.info("ensureRole() - END - partnerId={}, companyId={}, updated={}, isCustomer={}, isSupplier={}",
+                partnerId, companyId, updated, partner.getIsCustomer(), partner.getIsSupplier());
+    }
+
     @Transactional(readOnly = true)
     public PartnerResponse findById(Long id, Long companyId) {
         log.info("findById() - START - id={}, companyId={}", id, companyId);

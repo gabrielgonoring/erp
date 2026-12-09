@@ -1,10 +1,12 @@
 package company.aura.erp.mapper;
 
 import company.aura.erp.dto.invoice.InvoiceResponse;
+import company.aura.erp.dto.invoice.ResolvedInvoicePartner;
 import company.aura.erp.entity.InvoiceEntity;
 import company.aura.erp.enums.DocumentType;
 import company.aura.erp.enums.EnvironmentType;
 import company.aura.erp.enums.InvoiceStatus;
+import company.aura.erp.enums.OperationType;
 import company.aura.erp.modules.invoice.domain.InvoiceAdditionalInfoData;
 import company.aura.erp.modules.invoice.domain.InvoiceBillingData;
 import company.aura.erp.modules.invoice.domain.InvoiceFreightData;
@@ -21,12 +23,13 @@ import java.time.LocalDateTime;
 
 public class InvoiceMapper {
 
-    private static final int DEFAULT_OPERATION_TYPE = 1;
+    private static final int DEFAULT_OPERATION_TYPE = OperationType.INBOUND.getCode();
     private static final int DEFAULT_FREIGHT_MODE = 9;
 
     public static InvoiceEntity buildInvoiceEntity(
             UserPrincipal currentUser,
             Long partnerId,
+            ResolvedInvoicePartner invoicePartner,
             ParsedInvoiceXml parsedXml,
             String xmlUrl,
             String pdfUrl
@@ -42,7 +45,7 @@ public class InvoiceMapper {
                 .xmlUrl(xmlUrl)
                 .pdfUrl(pdfUrl);
 
-        applyIdentification(builder, parsedXml.getIdentification());
+        applyIdentification(builder, invoicePartner, parsedXml.getIdentification());
         applyProtocol(builder, parsedXml.getProtocol());
         applyTotals(builder, parsedXml.getTotals());
         applyFreight(builder, parsedXml.getFreight());
@@ -86,7 +89,7 @@ public class InvoiceMapper {
                 .build();
     }
 
-    private static void applyIdentification(InvoiceEntity.InvoiceEntityBuilder builder, InvoiceIdentificationData id) {
+    private static void applyIdentification(InvoiceEntity.InvoiceEntityBuilder builder, ResolvedInvoicePartner invoicePartner, InvoiceIdentificationData id) {
         if (id == null) {
             builder.operationType(DEFAULT_OPERATION_TYPE)
                     .documentType(DocumentType.NFE)
@@ -94,7 +97,7 @@ public class InvoiceMapper {
                     .issuedAt(LocalDateTime.now());
             return;
         }
-        builder.operationType(id.getOperationType() != null ? id.getOperationType() : DEFAULT_OPERATION_TYPE)
+        builder.operationType(invoicePartner.inbound() ? OperationType.INBOUND.getCode() : OperationType.OUTBOUND.getCode())
                 .documentType(id.getDocumentType() != null ? id.getDocumentType() : DocumentType.NFE)
                 .environment(id.getEnvironment() != null ? id.getEnvironment() : EnvironmentType.PRD)
                 .invoiceNumber(id.getInvoiceNumber())

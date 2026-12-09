@@ -3,13 +3,14 @@ package company.aura.erp.service;
 import company.aura.erp.dto.order.*;
 import company.aura.erp.entity.OrderEntity;
 import company.aura.erp.entity.OrderShippingEntity;
+import company.aura.erp.enums.OrderShippingStatus;
+import company.aura.erp.mapper.OrderShippingMapper;
 import company.aura.erp.repository.OrderShippingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 
 @Slf4j
@@ -25,7 +26,7 @@ public class OrderShippingService {
 
     public Optional<OrderShippingEntity> findByOrderId(Long orderId) {
         log.info("findByOrderId() - START - orderId={}", orderId);
-        Optional<OrderShippingEntity> shipping = orderShippingRepository.findByOrderId(orderId);
+        Optional<OrderShippingEntity> shipping = orderShippingRepository.findFirstByOrderIdAndStatus(orderId, OrderShippingStatus.ACTIVE);
         log.info("findByOrderId() - END - orderId={}, isPresent={}", orderId, shipping.isPresent());
         return shipping;
     }
@@ -33,7 +34,7 @@ public class OrderShippingService {
     @Transactional
     public void deleteShipping(Long orderId) {
         log.info("deleteShipping() - START - orderId={}", orderId);
-        orderShippingRepository.deleteByOrderId(orderId);
+        orderShippingRepository.updateStatusByOrderId(orderId, OrderShippingStatus.DELETED);
         log.info("deleteShipping() - END - orderId={}", orderId);
     }
 
@@ -46,8 +47,8 @@ public class OrderShippingService {
             return null;
         }
 
-        OrderShippingEntity shippingEntity = orderShippingRepository.findByOrderId(orderId)
-                .orElseGet(() -> OrderShippingEntity.builder().orderId(orderId).build());
+        OrderShippingEntity shippingEntity = orderShippingRepository.findFirstByOrderIdAndStatus(orderId, OrderShippingStatus.ACTIVE)
+                .orElseGet(() -> OrderShippingMapper.toEntity(orderId));
 
         if (request.getFreightMode() != null) {
             shippingEntity.setFreightMode(request.getFreightMode());
@@ -99,24 +100,7 @@ public class OrderShippingService {
             return null;
         }
 
-        int freightMode = shippingReq.getFreightMode() != null ? shippingReq.getFreightMode() : 9;
-
-        OrderShippingEntity shippingEntity = OrderShippingEntity.builder()
-                .orderId(savedOrder.getId())
-                .carrierId(shippingReq.getCarrierId())
-                .freightMode(freightMode)
-                .vehiclePlate(shippingReq.getVehiclePlate())
-                .vehicleState(shippingReq.getVehicleState())
-                .rntrcCode(shippingReq.getRntrcCode())
-                .packageQuantity(shippingReq.getPackageQuantity() != null ? shippingReq.getPackageQuantity() : 1)
-                .packageSpecies(shippingReq.getPackageSpecies() != null ? shippingReq.getPackageSpecies() : "CAIXA")
-                .packageBrand(shippingReq.getPackageBrand())
-                .packageNumbering(shippingReq.getPackageNumbering())
-                .grossWeightKg(shippingReq.getGrossWeightKg() != null ? shippingReq.getGrossWeightKg() : BigDecimal.ZERO)
-                .netWeightKg(shippingReq.getNetWeightKg() != null ? shippingReq.getNetWeightKg() : BigDecimal.ZERO)
-                .trackingCode(shippingReq.getTrackingCode())
-                .shippingNotes(shippingReq.getShippingNotes())
-                .build();
+        OrderShippingEntity shippingEntity = OrderShippingMapper.toEntity(orderId, shippingReq);
 
         OrderShippingEntity saved = orderShippingRepository.save(shippingEntity);
         log.info("saveInitialShipping() - END - orderId={}, shippingId={}", orderId, saved.getId());
@@ -132,8 +116,8 @@ public class OrderShippingService {
             return null;
         }
 
-        OrderShippingEntity shippingEntity = orderShippingRepository.findByOrderId(orderId)
-                .orElseGet(() -> OrderShippingEntity.builder().orderId(orderId).build());
+        OrderShippingEntity shippingEntity = orderShippingRepository.findFirstByOrderIdAndStatus(orderId, OrderShippingStatus.ACTIVE)
+                .orElseGet(() -> OrderShippingMapper.toEntity(orderId));
 
         OrderShippingRequest shippingReq = request.getShipping();
         shippingEntity.setFreightMode(shippingReq.getFreightMode());

@@ -3,7 +3,9 @@ package company.aura.erp.controller;
 import company.aura.erp.dto.email.CompanyEmailCreateRequest;
 import company.aura.erp.dto.email.CompanyEmailResponse;
 import company.aura.erp.dto.email.CompanyEmailUpdateRequest;
+import company.aura.erp.dto.email.EmailType;
 import company.aura.erp.enums.CompanyEmailConfigStatus;
+import company.aura.erp.modules.email.enumerate.NotificationType;
 import company.aura.erp.security.UserPrincipal;
 import company.aura.erp.service.CompanyEmailService;
 import jakarta.validation.Valid;
@@ -17,12 +19,19 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/company/emails")
 @RequiredArgsConstructor
 public class CompanyEmailController {
 
     private final CompanyEmailService companyEmailService;
+
+    @GetMapping("/types")
+    public ResponseEntity<List<EmailType>> getEmailTypes(){
+        return ResponseEntity.ok(companyEmailService.getEmailTypes());
+    }
 
     @PostMapping
     public ResponseEntity<CompanyEmailResponse> create(
@@ -36,7 +45,7 @@ public class CompanyEmailController {
     @GetMapping
     public ResponseEntity<Page<CompanyEmailResponse>> list(
             @RequestParam(required = false) String search,
-            @RequestParam(required = false) String notificationType,
+            @RequestParam(required = false) NotificationType notificationType,
             @RequestParam(required = false) CompanyEmailConfigStatus status,
             @PageableDefault(size = 20, sort = "notificationType", direction = Sort.Direction.ASC) Pageable pageable,
             @AuthenticationPrincipal UserPrincipal userPrincipal

@@ -1,13 +1,14 @@
 package company.aura.erp.dto.email;
 
-import company.aura.erp.enums.CompanyEmailConfigStatus;
+import company.aura.erp.modules.email.enumerate.NotificationType;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.NonNull;
 
 public record CompanyEmailCreateRequest(
-        @Size(max = 60, message = "O tipo de notificação deve ter no máximo 60 caracteres.")
-        String notificationType,
+        @NonNull
+        NotificationType notificationType,
 
         @Email(message = "O e-mail do remetente é inválido.")
         @Size(max = 255, message = "O e-mail do remetente deve ter no máximo 255 caracteres.")
