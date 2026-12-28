@@ -49,7 +49,5 @@ public class ServiceOrderCreateRequest {
 
     private LocalDateTime expectedDeliveryAt;
 
-    @NotNull(message = "É preciso adicionar itens a order de serviço")
-    @NotEmpty(message = "É preciso adicionar itens a order de serviço")
     private List<@Valid ServiceOrderItemCreateRequest> items;
 }

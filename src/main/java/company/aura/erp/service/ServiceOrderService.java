@@ -28,12 +28,23 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ServiceOrderService {
+
+    private static final Set<ServiceOrderStatus> STATUSES_REQUIRING_ITEMS = EnumSet.of(
+            ServiceOrderStatus.WAITING_APPROVAL,
+            ServiceOrderStatus.APPROVED,
+            ServiceOrderStatus.IN_PROGRESS,
+            ServiceOrderStatus.WAITING_PARTS,
+            ServiceOrderStatus.READY,
+            ServiceOrderStatus.COMPLETED
+    );
 
     private final ServiceOrderRepository serviceOrderRepository;
     private final PartnerRepository partnerRepository;
@@ -159,6 +170,9 @@ public class ServiceOrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Para concluir ou cancelar a ordem de serviço, utilize o endpoint específico.");
         }
 
+        List<ServiceOrderItemEntity> items = serviceOrderItemService.findServiceOrderItems(serviceOrder.getId());
+        validateItemsRequiredForStatus(request.getStatus(), items);
+
         PartnerEntity partnerEntity = findPartner(request.getPartnerId(), companyId);
         String technicianName = validateAndResolveTechnicianName(request.getTechnicianId(), companyId);
         if (request.getTermId() != null) {
@@ -180,7 +194,6 @@ public class ServiceOrderService {
 
         ServiceOrderEntity saved = serviceOrderRepository.save(serviceOrder);
 
-        List<ServiceOrderItemEntity> items = serviceOrderItemService.findServiceOrderItems(saved.getId());
         List<ReceivableResponse> receivables = receivedService.findReceivableResponsesByServiceOrderId(saved.getId());
 
         ServiceOrderResponse response = ServiceOrderMapper.fromEntity(saved, partnerEntity.getName(), technicianName, items, receivables);
@@ -308,6 +321,7 @@ public class ServiceOrderService {
         validateCompleteServiceOrder(serviceOrder);
 
         List<ServiceOrderItemEntity> allItems = serviceOrderItemService.findServiceOrderItems(serviceOrder.getId());
+        validateItemsRequiredForStatus(ServiceOrderStatus.COMPLETED, allItems);
 
         recalculateTotals(serviceOrder, allItems);
 
@@ -405,6 +419,13 @@ public class ServiceOrderService {
         if (serviceOrder.getStatus() == ServiceOrderStatus.COMPLETED || serviceOrder.getStatus() == ServiceOrderStatus.CANCELED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A ordem de serviço não pode ser alterada pois já está finalizada ou cancelada.");
+        }
+    }
+
+    private void validateItemsRequiredForStatus(ServiceOrderStatus targetStatus, List<ServiceOrderItemEntity> items) {
+        if (targetStatus != null && STATUSES_REQUIRING_ITEMS.contains(targetStatus) && (items == null || items.isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Não é possível atualizar a ordem de serviço para o status " + targetStatus + " sem nenhum item vinculado.");
         }
     }
 

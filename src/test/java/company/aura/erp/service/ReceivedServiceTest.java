@@ -6,7 +6,7 @@ import company.aura.erp.entity.PartnerEntity;
 import company.aura.erp.entity.PaymentTransactionEntity;
 import company.aura.erp.entity.ReceivableEntity;
 import company.aura.erp.enums.PartnerStatus;
-import company.aura.erp.enums.PayableStatus;
+import company.aura.erp.enums.ReceivableStatus;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.PaymentTransactionStatus;
 import company.aura.erp.enums.PaymentTransactionType;
@@ -168,7 +168,7 @@ class ReceivedServiceTest {
                 .status(ReceivableStatus.PARTIALLY_PAID)
                 .build();
 
-        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(ReceivableStatus.DELETED)))
                 .thenReturn(List.of(receivable));
 
         List<ReceivableResponse> responses = receivedService.findReceivableResponsesByServiceOrderId(200L);
@@ -209,7 +209,7 @@ class ReceivedServiceTest {
                 .status(ReceivableStatus.PENDING)
                 .build();
 
-        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(ReceivableStatus.DELETED)))
                 .thenReturn(List.of(receivable1, receivable2));
         when(receivableRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -228,7 +228,7 @@ class ReceivedServiceTest {
     @Test
     @DisplayName("linkServiceOrderReceivablesToOrder — Deve retornar lista vazia quando a OS não possuir recebíveis")
     void shouldReturnEmptyListWhenServiceOrderHasNoReceivablesToLink() {
-        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(ReceivableStatus.DELETED)))
                 .thenReturn(Collections.emptyList());
 
         List<ReceivableResponse> responses = receivedService.linkServiceOrderReceivablesToOrder(200L, 500L);
@@ -1211,7 +1211,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .build();
 
-        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(ReceivableStatus.DELETED)))
                 .thenReturn(List.of(pendingReceivable, alreadyCanceledReceivable));
 
         receivedService.cancelServiceOrderReceivables(200L, COMPANY_ID);
@@ -1233,7 +1233,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .build();
 
-        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(ReceivableStatus.DELETED)))
                 .thenReturn(List.of(alreadyCanceledReceivable));
 
         receivedService.cancelServiceOrderReceivables(200L, COMPANY_ID);
@@ -1261,7 +1261,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.valueOf(50.00))
                 .build();
 
-        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(ReceivableStatus.DELETED)))
                 .thenReturn(List.of(paidReceivable, pendingReceivable));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
@@ -1285,7 +1285,7 @@ class ReceivedServiceTest {
                 .pendingAmount(BigDecimal.valueOf(40.00))
                 .build();
 
-        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(PayableStatus.DELETED)))
+        when(receivableRepository.findByServiceOrderIdAndStatusNotIn(200L, List.of(ReceivableStatus.DELETED)))
                 .thenReturn(List.of(partiallyPaidReceivable));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->

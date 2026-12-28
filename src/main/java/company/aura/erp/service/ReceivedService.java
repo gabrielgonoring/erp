@@ -404,7 +404,7 @@ public class ReceivedService {
     }
 
     private List<ReceivableEntity> findReceivableByServiceOrderId(Long serviceOrderId) {
-        return receivableRepository.findByServiceOrderIdAndStatusNotIn(serviceOrderId, List.of(PayableStatus.DELETED));
+        return receivableRepository.findByServiceOrderIdAndStatusNotIn(serviceOrderId, List.of(ReceivableStatus.DELETED));
     }
 
     private static boolean isHasPaidOrPartiallyPaid(List<ReceivableEntity> receivables) {

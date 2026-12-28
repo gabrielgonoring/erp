@@ -167,7 +167,19 @@ class ServiceOrderServiceTest {
                 .thenReturn(Optional.of("Cliente Teste"));
         when(collaboratorRepository.findNameByIdAndCompanyId(technicianId, companyId))
                 .thenReturn(Optional.of("Técnico João"));
-        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(Collections.emptyList());
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(List.of(
+                ServiceOrderItemEntity.builder()
+                        .id(200L)
+                        .serviceOrderId(100L)
+                        .itemType(CatalogItemType.SERVICE)
+                        .status(ServiceOrderItemStatus.PENDING)
+                        .description("Diagnóstico")
+                        .quantity(BigDecimal.ONE)
+                        .unitPrice(BigDecimal.valueOf(80.00))
+                        .discountAmount(BigDecimal.ZERO)
+                        .totalPrice(BigDecimal.valueOf(80.00))
+                        .build()
+        ));
         when(receivedService.findReceivableResponsesByServiceOrderId(100L)).thenReturn(List.of(receivable));
 
         ServiceOrderResponse response = serviceOrderService.findById(100L, companyId);
@@ -200,7 +212,19 @@ class ServiceOrderServiceTest {
                 .thenReturn(Optional.of(PartnerEntity.builder().id(partnerId).name("Cliente Teste").build()));
         when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(technicianId, companyId, CollaboratorStatus.DELETED.name()))
                 .thenReturn(Optional.of(CollaboratorEntity.builder().id(technicianId).name("Técnico João").build()));
-        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(Collections.emptyList());
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(List.of(
+                ServiceOrderItemEntity.builder()
+                        .id(200L)
+                        .serviceOrderId(100L)
+                        .itemType(CatalogItemType.SERVICE)
+                        .status(ServiceOrderItemStatus.PENDING)
+                        .description("Diagnóstico")
+                        .quantity(BigDecimal.ONE)
+                        .unitPrice(BigDecimal.valueOf(80.00))
+                        .discountAmount(BigDecimal.ZERO)
+                        .totalPrice(BigDecimal.valueOf(80.00))
+                        .build()
+        ));
         ReceivableResponse receivable = ReceivableResponse.builder()
                 .id(2L)
                 .serviceOrderId(100L)
@@ -223,6 +247,79 @@ class ServiceOrderServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> serviceOrderService.update(100L, invalidRequest, companyId));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("Deve impedir atualização da OS para status que exigem itens quando não houver itens vinculados")
+    void shouldThrowBadRequestWhenUpdatingToStatusRequiringItemsWithoutItems() {
+        when(serviceOrderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleServiceOrder));
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(Collections.emptyList());
+
+        List<ServiceOrderStatus> restrictedStatuses = List.of(
+                ServiceOrderStatus.WAITING_APPROVAL,
+                ServiceOrderStatus.APPROVED,
+                ServiceOrderStatus.IN_PROGRESS,
+                ServiceOrderStatus.WAITING_PARTS,
+                ServiceOrderStatus.READY
+        );
+
+        for (ServiceOrderStatus status : restrictedStatuses) {
+            ServiceOrderUpdateRequest request = ServiceOrderUpdateRequest.builder()
+                    .partnerId(partnerId)
+                    .technicianId(technicianId)
+                    .termId(termId)
+                    .status(status)
+                    .objectTitle("Notebook Dell Inspiron")
+                    .reportedIssue("Não carrega a bateria")
+                    .build();
+
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> serviceOrderService.update(100L, request, companyId));
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        }
+
+        verify(serviceOrderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve permitir atualização da OS para TRIAGE e IN_ANALYSIS mesmo sem itens vinculados")
+    void shouldAllowUpdatingToTriageOrInAnalysisWithoutItems() {
+        when(serviceOrderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleServiceOrder));
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(Collections.emptyList());
+        when(partnerRepository.findByIdAndCompanyId(partnerId, companyId))
+                .thenReturn(Optional.of(PartnerEntity.builder().id(partnerId).name("Cliente Teste").build()));
+        when(collaboratorRepository.findByIdAndCompanyIdAndStatusNot(technicianId, companyId, CollaboratorStatus.DELETED.name()))
+                .thenReturn(Optional.of(CollaboratorEntity.builder().id(technicianId).name("Técnico João").build()));
+        when(serviceOrderRepository.save(any(ServiceOrderEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(receivedService.findReceivableResponsesByServiceOrderId(100L)).thenReturn(Collections.emptyList());
+
+        for (ServiceOrderStatus status : List.of(ServiceOrderStatus.TRIAGE, ServiceOrderStatus.IN_ANALYSIS)) {
+            ServiceOrderUpdateRequest request = ServiceOrderUpdateRequest.builder()
+                    .partnerId(partnerId)
+                    .technicianId(technicianId)
+                    .termId(termId)
+                    .status(status)
+                    .objectTitle("Notebook Dell Inspiron")
+                    .reportedIssue("Não carrega a bateria")
+                    .build();
+
+            ServiceOrderResponse response = serviceOrderService.update(100L, request, companyId);
+            assertEquals(status, response.getStatus());
+        }
+    }
+
+    @Test
+    @DisplayName("Deve impedir finalização da OS para COMPLETED quando não houver itens vinculados")
+    void shouldThrowBadRequestWhenCompletingWithoutItems() {
+        when(serviceOrderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleServiceOrder));
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(Collections.emptyList());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> serviceOrderService.complete(100L, null, companyId));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(orderService);
+        verify(serviceOrderRepository, never()).save(any());
     }
 
     @Test
@@ -269,7 +366,19 @@ class ServiceOrderServiceTest {
         assertEquals(ServiceOrderItemStatus.CANCELED, updated.getStatus());
         assertEquals(BigDecimal.ZERO, sampleServiceOrder.getTotalAmount());
 
-        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(Collections.emptyList());
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(List.of(
+                ServiceOrderItemEntity.builder()
+                        .id(200L)
+                        .serviceOrderId(100L)
+                        .itemType(CatalogItemType.SERVICE)
+                        .status(ServiceOrderItemStatus.PENDING)
+                        .description("Diagnóstico")
+                        .quantity(BigDecimal.ONE)
+                        .unitPrice(BigDecimal.valueOf(80.00))
+                        .discountAmount(BigDecimal.ZERO)
+                        .totalPrice(BigDecimal.valueOf(80.00))
+                        .build()
+        ));
         serviceOrderService.removeItem(100L, 201L, companyId);
         assertEquals(BigDecimal.ZERO, sampleServiceOrder.getTotalAmount());
         verify(serviceOrderItemService).cancelItem(100L, 201L);
@@ -292,7 +401,19 @@ class ServiceOrderServiceTest {
                 .thenReturn(Optional.of("Cliente Teste"));
         when(collaboratorRepository.findNameByIdAndCompanyId(technicianId, companyId))
                 .thenReturn(Optional.of("Técnico João"));
-        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(Collections.emptyList());
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(List.of(
+                ServiceOrderItemEntity.builder()
+                        .id(200L)
+                        .serviceOrderId(100L)
+                        .itemType(CatalogItemType.SERVICE)
+                        .status(ServiceOrderItemStatus.PENDING)
+                        .description("Diagnóstico")
+                        .quantity(BigDecimal.ONE)
+                        .unitPrice(BigDecimal.valueOf(80.00))
+                        .discountAmount(BigDecimal.ZERO)
+                        .totalPrice(BigDecimal.valueOf(80.00))
+                        .build()
+        ));
         when(receivedService.findReceivableResponsesByServiceOrderId(100L)).thenReturn(List.of(canceledReceivable));
 
         ServiceOrderResponse response = serviceOrderService.cancel(100L, companyId);

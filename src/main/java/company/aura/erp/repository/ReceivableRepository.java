@@ -23,7 +23,7 @@ public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Lo
 
     List<ReceivableEntity> findByOrderIdAndStatusNotIn(Long orderId, List<ReceivableStatus> status);
 
-    List<ReceivableEntity> findByServiceOrderIdAndStatusNotIn(Long serviceOrderId,  List<PayableStatus> status);
+    List<ReceivableEntity> findByServiceOrderIdAndStatusNotIn(Long serviceOrderId,  List<ReceivableStatus> status);
 
     boolean existsByOrderIdAndCompanyIdAndStatusNot(Long orderId, Long companyId, ReceivableStatus status);
 
