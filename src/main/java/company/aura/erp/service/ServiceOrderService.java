@@ -425,7 +425,7 @@ public class ServiceOrderService {
     private void validateItemsRequiredForStatus(ServiceOrderStatus targetStatus, List<ServiceOrderItemEntity> items) {
         if (targetStatus != null && STATUSES_REQUIRING_ITEMS.contains(targetStatus) && (items == null || items.isEmpty())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Não é possível atualizar a ordem de serviço para o status " + targetStatus + " sem nenhum item vinculado.");
+                    "Não é possível atualizar a ordem de serviço para o status desejado sem nenhum item vinculado.");
         }
     }
 

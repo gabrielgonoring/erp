@@ -366,19 +366,7 @@ class ServiceOrderServiceTest {
         assertEquals(ServiceOrderItemStatus.CANCELED, updated.getStatus());
         assertEquals(BigDecimal.ZERO, sampleServiceOrder.getTotalAmount());
 
-        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(List.of(
-                ServiceOrderItemEntity.builder()
-                        .id(200L)
-                        .serviceOrderId(100L)
-                        .itemType(CatalogItemType.SERVICE)
-                        .status(ServiceOrderItemStatus.PENDING)
-                        .description("Diagnóstico")
-                        .quantity(BigDecimal.ONE)
-                        .unitPrice(BigDecimal.valueOf(80.00))
-                        .discountAmount(BigDecimal.ZERO)
-                        .totalPrice(BigDecimal.valueOf(80.00))
-                        .build()
-        ));
+        when(serviceOrderItemService.findServiceOrderItems(100L)).thenReturn(List.of(createdItem));
         serviceOrderService.removeItem(100L, 201L, companyId);
         assertEquals(BigDecimal.ZERO, sampleServiceOrder.getTotalAmount());
         verify(serviceOrderItemService).cancelItem(100L, 201L);
