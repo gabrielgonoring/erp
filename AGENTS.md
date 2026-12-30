@@ -18,13 +18,14 @@
 - Responda sempre em **português**, mantendo mensagens de erro da API (`ResponseStatusException`), Bean Validation e `@DisplayName` dos testes em português.
 - Antes de criar, editar, refatorar ou revisar código backend (controllers, services, repositories, entities, DTOs, mappers, migrations, `application.yml` ou testes), **leia e siga a skill `erp-project-standards`** em `.agents/skills/erp-project-standards/SKILL.md`.
 - **Entidades JPA:** Nunca utilize relacionamentos JPA (`@ManyToOne`, `@OneToMany`, `@OneToOne`, `@ManyToMany`); mapeie apenas o campo de ID da chave estrangeira (ex.: `companyId`, `partnerId`, `orderId`).
+- **Migrations / DDL:** Nunca defina valores `DEFAULT` em colunas do tipo string (`varchar`, `text`, etc.) via DDL; atribua os valores padrão explicitamente na aplicação.
 
 ## Segurança, Validação e Escopo
 - **Alinhamento antes de implementar:** Ao receber o pedido de uma nova feature ou alteração com regras de negócio em aberto, **não comece a codar direto**; primeiro faça perguntas objetivas para esclarecer requisitos, campos, fluxos de status, validações, endpoints esperados e impactos em outros módulos, e só implemente após a confirmação.
 - **Credenciais:** Nunca hardcode segredos, tokens ou chaves (`JWT_SECRET`, `CLOUDFLARE_R2_*`, `AWS_SES_*`) em código ou `application.yml`; use sempre variáveis de ambiente.
 - **Validação pós-edição:** Após alterar código Java, execute os testes unitários afetados (`mvn -o test -Dtest=...`) e confirme que passaram antes de finalizar.
 - **Escopo:** Não faça refatorações fora do que foi pedido nem edite migrations Flyway já existentes.
-- **Evolução de regras e skills:** Sempre que identificar um novo padrão, correção recorrente ou aprendizado relevante que justifique criar uma nova skill, adicionar uma regra no `AGENTS.md` ou atualizar uma skill existente, **sugira a mudança e peça autorização explícita** ao usuário antes de aplicá-la.
+- **Evolução de regras e skills:** Sempre que identificar um novo padrão, correção recorrente ou aprendizado relevante que justifique criar uma nova skill, adicionar uma regra no `AGENTS.md` ou atualizar uma skill existente, **sugira a mudança e peça autorização explícita ao usuário após terminar a implementação**, antes de aplicá-la.
 
 ## Mapa de Domínios (Services)
 Consulte este mapa para saber qual Service é dono de cada domínio antes de criar ou alterar regras de negócio. **Sempre que criar, renomear ou remover um `*Service` (ou novo domínio), atualize esta tabela:**
@@ -33,6 +34,7 @@ Consulte este mapa para saber qual Service é dono de cada domínio antes de cri
 | :--- | :--- |
 | **Pedidos** | `OrderService` (orquestrador), `OrderItemService`, `OrderShippingService`, `OrderInvoiceService`, `OrderInvoiceNotificationService` |
 | **Ordens de Serviço** | `ServiceOrderService` (orquestrador), `ServiceOrderItemService`, `ServiceOrderUpdateService` |
+| **Checklists** | `ChecklistTemplateService`, `ChecklistService` |
 | **Financeiro e Comissões** | `ReceivedService` (recebíveis), `PayableService` (pagáveis), `CommissionService`, `CommissionRuleService`, `ReportPaymentService` |
 | **Fiscal / NF-e** | `InvoiceService`, `InvoiceXmlImportService`, `InvoiceXmlReaderService` (`modules/invoice`) |
 | **Catálogo e Cadastros** | `CatalogItemService`, `CatalogCategoryService`, `PartnerService`, `CollaboratorService` |

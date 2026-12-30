@@ -1,5 +1,8 @@
 package company.aura.erp.controller;
 
+import company.aura.erp.dto.checklist.ChecklistApplyRequest;
+import company.aura.erp.dto.checklist.ChecklistInstanceResponse;
+import company.aura.erp.dto.checklist.ChecklistItemsCheckRequest;
 import company.aura.erp.dto.serviceorder.*;
 import company.aura.erp.enums.ServiceOrderStatus;
 import company.aura.erp.enums.ServiceOrderUpdateEventType;
@@ -125,6 +128,51 @@ public class ServiceOrderController {
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
         serviceOrderService.deleteUpdate(id, updateId, userPrincipal.getCompanyId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/checklists")
+    public ResponseEntity<List<ChecklistInstanceResponse>> listChecklists(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        List<ChecklistInstanceResponse> response = serviceOrderService.listChecklists(id, userPrincipal.getCompanyId());
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{id}/checklists")
+    public ResponseEntity<ChecklistInstanceResponse> applyChecklist(
+            @PathVariable Long id,
+            @RequestBody @Valid ChecklistApplyRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        ChecklistInstanceResponse response = serviceOrderService.applyChecklist(id, request, userPrincipal.getCompanyId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PutMapping("/{id}/checklists/{checklistId}/items")
+    public ResponseEntity<ChecklistInstanceResponse> checkChecklistItems(
+            @PathVariable Long id,
+            @PathVariable Long checklistId,
+            @RequestBody @Valid ChecklistItemsCheckRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        ChecklistInstanceResponse response = serviceOrderService.checkChecklistItems(
+                id,
+                checklistId,
+                request,
+                userPrincipal.getCompanyId()
+        );
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{id}/checklists/{checklistId}")
+    public ResponseEntity<Void> removeChecklist(
+            @PathVariable Long id,
+            @PathVariable Long checklistId,
+            @AuthenticationPrincipal UserPrincipal userPrincipal
+    ) {
+        serviceOrderService.removeChecklist(id, checklistId, userPrincipal.getCompanyId());
         return ResponseEntity.noContent().build();
     }
 

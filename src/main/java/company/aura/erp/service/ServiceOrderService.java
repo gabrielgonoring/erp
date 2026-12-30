@@ -1,5 +1,8 @@
 package company.aura.erp.service;
 
+import company.aura.erp.dto.checklist.ChecklistApplyRequest;
+import company.aura.erp.dto.checklist.ChecklistInstanceResponse;
+import company.aura.erp.dto.checklist.ChecklistItemsCheckRequest;
 import company.aura.erp.dto.order.OrderCreateRequest;
 import company.aura.erp.dto.order.OrderItemCreateRequest;
 import company.aura.erp.dto.order.OrderResponse;
@@ -54,6 +57,7 @@ public class ServiceOrderService {
     private final ServiceOrderUpdateService serviceOrderUpdateService;
     private final OrderService orderService;
     private final ReceivedService receivedService;
+    private final ChecklistService checklistService;
 
     @Transactional(readOnly = true)
     public Page<ServiceOrderSummaryResponse> listSummarized(
@@ -153,6 +157,15 @@ public class ServiceOrderService {
 
         savedServiceOrder = serviceOrderRepository.save(savedServiceOrder);
 
+        if (request.getChecklistTemplateIds() != null && !request.getChecklistTemplateIds().isEmpty()) {
+            checklistService.applyTemplates(
+                    ChecklistTargetType.SERVICE_ORDER,
+                    savedServiceOrder.getId(),
+                    request.getChecklistTemplateIds(),
+                    companyId
+            );
+        }
+
         ServiceOrderResponse response = ServiceOrderMapper.fromEntity(savedServiceOrder, customerName, technicianName, savedItems);
         log.info("create() - END - serviceOrderId={}, orderNumber={}, companyId={}", response.getId(), response.getOrderNumber(), companyId);
         return response;
@@ -237,6 +250,58 @@ public class ServiceOrderService {
     public void deleteUpdate(Long serviceOrderId, Long updateId, Long companyId) {
         findServiceOrder(serviceOrderId, companyId);
         serviceOrderUpdateService.delete(serviceOrderId, updateId, companyId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChecklistInstanceResponse> listChecklists(Long serviceOrderId, Long companyId) {
+        findServiceOrder(serviceOrderId, companyId);
+        return checklistService.listByTarget(ChecklistTargetType.SERVICE_ORDER, serviceOrderId, companyId);
+    }
+
+    @Transactional
+    public ChecklistInstanceResponse applyChecklist(
+            Long serviceOrderId,
+            ChecklistApplyRequest request,
+            Long companyId
+    ) {
+        ServiceOrderEntity serviceOrder = findServiceOrder(serviceOrderId, companyId);
+        validateIfEditable(serviceOrder);
+        return checklistService.applyTemplate(
+                ChecklistTargetType.SERVICE_ORDER,
+                serviceOrderId,
+                request.getTemplateId(),
+                companyId
+        );
+    }
+
+    @Transactional
+    public ChecklistInstanceResponse checkChecklistItems(
+            Long serviceOrderId,
+            Long checklistId,
+            ChecklistItemsCheckRequest request,
+            Long companyId
+    ) {
+        ServiceOrderEntity serviceOrder = findServiceOrder(serviceOrderId, companyId);
+        validateIfEditable(serviceOrder);
+        return checklistService.checkItems(
+                ChecklistTargetType.SERVICE_ORDER,
+                serviceOrderId,
+                checklistId,
+                request,
+                companyId
+        );
+    }
+
+    @Transactional
+    public void removeChecklist(Long serviceOrderId, Long checklistId, Long companyId) {
+        ServiceOrderEntity serviceOrder = findServiceOrder(serviceOrderId, companyId);
+        validateIfEditable(serviceOrder);
+        checklistService.removeInstance(
+                ChecklistTargetType.SERVICE_ORDER,
+                serviceOrderId,
+                checklistId,
+                companyId
+        );
     }
 
     @Transactional

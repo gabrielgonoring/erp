@@ -50,4 +50,6 @@ public class ServiceOrderCreateRequest {
     private LocalDateTime expectedDeliveryAt;
 
     private List<@Valid ServiceOrderItemCreateRequest> items;
+
+    private List<@NotNull(message = "O ID do template de checklist não pode ser nulo.") Long> checklistTemplateIds;
 }

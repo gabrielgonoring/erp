@@ -1,5 +1,7 @@
 package company.aura.erp.service;
 
+import company.aura.erp.dto.checklist.ChecklistApplyRequest;
+import company.aura.erp.dto.checklist.ChecklistInstanceResponse;
 import company.aura.erp.dto.order.OrderCreateRequest;
 import company.aura.erp.dto.order.OrderResponse;
 import company.aura.erp.dto.order.ReceivableResponse;
@@ -58,6 +60,9 @@ class ServiceOrderServiceTest {
 
     @Mock
     private OrderService orderService;
+
+    @Mock
+    private ChecklistService checklistService;
 
     @Mock
     private ReceivedService receivedService;
@@ -562,5 +567,23 @@ class ServiceOrderServiceTest {
 
         assertEquals(1, result.getTotalElements());
         assertEquals(100L, result.getContent().get(0).getId());
+    }
+
+    @Test
+    @DisplayName("Deve permitir listar checklists mesmo em OS concluída, mas bloquear aplicação em OS concluída")
+    void shouldAllowListingChecklistsButBlockApplyingOnCompletedOrder() {
+        sampleServiceOrder.setStatus(ServiceOrderStatus.COMPLETED);
+        when(serviceOrderRepository.findByIdAndCompanyId(100L, companyId)).thenReturn(Optional.of(sampleServiceOrder));
+        when(checklistService.listByTarget(ChecklistTargetType.SERVICE_ORDER, 100L, companyId))
+                .thenReturn(List.of(ChecklistInstanceResponse.builder().id(1L).build()));
+
+        List<ChecklistInstanceResponse> list = serviceOrderService.listChecklists(100L, companyId);
+        assertEquals(1, list.size());
+
+        ChecklistApplyRequest applyRequest = ChecklistApplyRequest.builder().templateId(10L).build();
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> serviceOrderService.applyChecklist(100L, applyRequest, companyId));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(checklistService, never()).applyTemplate(any(), any(), any(), any());
     }
 }
