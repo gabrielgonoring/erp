@@ -149,3 +149,31 @@ Lance `ResponseStatusException` com `HttpStatus` semântico e mensagens claras e
 - Use JUnit 5 com `@ExtendWith(MockitoExtension.class)`, `@Mock` para dependências e `@InjectMocks` para o Service testado.
 - Utilize `@DisplayName` descritivo em português explicando o comportamento esperado.
 - Cubra tanto o fluxo feliz quanto os cenários de erro (`assertThrows(ResponseStatusException.class, ...)` validando `ex.getStatusCode()` e `verify(..., never()).save(any())` quando aplicável).
+
+---
+
+## 13. Entidades JPA (`@Entity`)
+
+- **Proibido relacionamentos JPA (`@ManyToOne`, `@OneToMany`, `@OneToOne`, `@ManyToMany`):** Mapeie **apenas o campo de ID** da chave estrangeira (ex.: `private Long companyId;`, `private Long partnerId;`, `private Long orderId;`), evitando lazy loading, N+1, `LazyInitializationException` e recursão infinita.
+- Busque entidades ou coleções relacionadas explicitamente via Services/Repositories quando necessário.
+- Defina precisão explícita em colunas monetárias (`@Column(precision = 19, scale = 2)`) e mantenha campos de auditoria (`createdAt`, `updatedAt`).
+
+---
+
+## 14. Concorrência, Transações Enxutas e Integrações Externas
+
+- Utilize controle de concorrência (`@Version` ou lock pessimista no repositório) em operações críticas como baixa de estoque e movimentações financeiras.
+- Evite manter transações `@Transactional` abertas durante chamadas lentas a APIs externas ou uploads de arquivos.
+- Configure timeouts explícitos (conexão e leitura) em todo client HTTP/SDK de integração externa.
+
+---
+
+## 15. Checklist Rápido de Revisão
+
+Antes de finalizar qualquer implementação ou refatoração, valide:
+- [ ] Domínio bem delimitado, sem acessar `*Repository` de outro domínio diretamente para regras de negócio.
+- [ ] Métodos curtos, com **guard clauses / early return** e zero `if` ou `for` aninhados.
+- [ ] Isolamento multi-tenant (`companyId` / `userPrincipal`) aplicado em Controller, Service e Repository.
+- [ ] DTOs criados como **POJO + Lombok** e conversões feitas por **mappers estáticos puros**.
+- [ ] Migration Flyway criada se houve alteração de schema.
+- [ ] Logs estruturados (`START` / `END` / `ERROR`) sem dados sensíveis e testes unitários cobrindo sucesso e exceções.
