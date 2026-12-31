@@ -34,6 +34,7 @@ Consulte este mapa para saber qual Service é dono de cada domínio antes de cri
 | Domínio | Services |
 | :--- | :--- |
 | **Pedidos** | `OrderService` (orquestrador), `OrderItemService`, `OrderShippingService`, `OrderInvoiceService`, `OrderInvoiceNotificationService` |
+| **Orçamentos** | `QuoteService` (orquestrador), `QuoteItemService` |
 | **Ordens de Serviço** | `ServiceOrderService` (orquestrador), `ServiceOrderItemService`, `ServiceOrderUpdateService` |
 | **Checklists** | `ChecklistTemplateService`, `ChecklistService` |
 | **Financeiro e Comissões** | `ReceivedService` (recebíveis), `PayableService` (pagáveis), `CommissionService`, `CommissionRuleService`, `ReportPaymentService` |

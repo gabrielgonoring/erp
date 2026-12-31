@@ -119,6 +119,9 @@ Lance `ResponseStatusException` com `HttpStatus` semântico e mensagens claras e
   log.info("nomeDoMetodo() - END - companyId={}, resourceId={}, status={}", companyId, response.getId(), response.getStatus());
   ```
   Em listagens, registre os filtros no `START` e `totalElements`/`totalPages` no `END`.
+- **Métodos privados e validações (`DEBUG` / `WARN`):**
+  - Registre `log.debug(...)` em métodos privados relevantes (cálculos de totais, montagens de payload, regras de decisão e resumos) com os IDs e valores de contexto para facilitar diagnóstico em produção sem poluir o nível `INFO`.
+  - Registre `log.warn(...)` antes de lançar exceções esperadas de validação ou estado inválido (`404` / `422`).
 - **Logs de erro e alerta:**
   - Falha inesperada / erro interno (`500`):
     ```java
