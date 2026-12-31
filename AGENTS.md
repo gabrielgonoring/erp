@@ -17,11 +17,12 @@
 ## Idioma e Convenções
 - Responda sempre em **português**, mantendo mensagens de erro da API (`ResponseStatusException`), Bean Validation e `@DisplayName` dos testes em português.
 - Antes de criar, editar, refatorar ou revisar código backend (controllers, services, repositories, entities, DTOs, mappers, migrations, `application.yml` ou testes), **leia e siga a skill `erp-project-standards`** em `.agents/skills/erp-project-standards/SKILL.md`.
+- Ao gerar prompts ou especificações para o front-end React consumir rotas/features do backend, **leia e siga a skill `frontend-handoff-prompt`** em `.agents/skills/frontend-handoff-prompt/SKILL.md`.
 - **Entidades JPA:** Nunca utilize relacionamentos JPA (`@ManyToOne`, `@OneToMany`, `@OneToOne`, `@ManyToMany`); mapeie apenas o campo de ID da chave estrangeira (ex.: `companyId`, `partnerId`, `orderId`).
-- **Migrations / DDL:** Nunca defina valores `DEFAULT` em colunas do tipo string (`varchar`, `text`, etc.) via DDL; atribua os valores padrão explicitamente na aplicação.
+- **Migrations / DDL:** Ao criar ou alterar tabelas, colunas, índices, chaves estrangeiras ou migrations DDL, **leia e siga a skill `database-ddl-standards`** em `.agents/skills/database-ddl-standards/SKILL.md`. Nunca defina valores `DEFAULT` em colunas do tipo string (`varchar`, `text`, etc.) via DDL; atribua os valores padrão explicitamente na aplicação.
 
 ## Segurança, Validação e Escopo
-- **Alinhamento antes de implementar:** Ao receber o pedido de uma nova feature ou alteração com regras de negócio em aberto, **não comece a codar direto**; primeiro faça perguntas objetivas para esclarecer requisitos, campos, fluxos de status, validações, endpoints esperados e impactos em outros módulos, e só implemente após a confirmação.
+- **Alinhamento antes de implementar:** Ao receber o pedido de uma nova feature ou alteração com regras de negócio em aberto, **não comece a codar direto**; **leia e siga a skill `new-feature-workflow`** em `.agents/skills/new-feature-workflow/SKILL.md`, faça perguntas objetivas para esclarecer requisitos, campos, fluxos de status, validações, endpoints esperados e impactos em outros módulos, e só implemente após a confirmação.
 - **Credenciais:** Nunca hardcode segredos, tokens ou chaves (`JWT_SECRET`, `CLOUDFLARE_R2_*`, `AWS_SES_*`) em código ou `application.yml`; use sempre variáveis de ambiente.
 - **Validação pós-edição:** Após alterar código Java, execute os testes unitários afetados (`mvn -o test -Dtest=...`) e confirme que passaram antes de finalizar.
 - **Escopo:** Não faça refatorações fora do que foi pedido nem edite migrations Flyway já existentes.
