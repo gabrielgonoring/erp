@@ -4,6 +4,7 @@ import company.aura.erp.dto.dashboard.DueAlertSummary;
 import company.aura.erp.dto.dashboard.ReceivablesKpiSummary;
 import company.aura.erp.dto.job.ReceivableDueNotice;
 import company.aura.erp.dto.order.ReceivableSummaryResponse;
+import company.aura.erp.dto.report.CashFlowDateAmountSummary;
 import company.aura.erp.entity.ReceivableEntity;
 import company.aura.erp.enums.PayableStatus;
 import company.aura.erp.enums.PaymentMethod;
@@ -184,6 +185,26 @@ public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Lo
           AND r.dueDate BETWEEN :startDate AND :endDate
     """)
     DueAlertSummary summarizeDueBetweenByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("openStatuses") List<ReceivableStatus> openStatuses
+    );
+
+    @Query("""
+        SELECT new company.aura.erp.dto.report.CashFlowDateAmountSummary(
+            r.dueDate,
+            COALESCE(SUM(r.pendingAmount), 0)
+        )
+        FROM ReceivableEntity r
+        WHERE r.companyId = :companyId
+          AND r.pendingAmount > 0
+          AND r.status IN (:openStatuses)
+          AND r.dueDate BETWEEN :startDate AND :endDate
+        GROUP BY r.dueDate
+        ORDER BY r.dueDate ASC
+    """)
+    List<CashFlowDateAmountSummary> summarizeExpectedInflowsByDueDate(
             @Param("companyId") Long companyId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate,

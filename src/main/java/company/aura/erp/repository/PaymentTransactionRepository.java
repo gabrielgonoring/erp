@@ -2,6 +2,7 @@ package company.aura.erp.repository;
 
 import company.aura.erp.dto.dashboard.RealizedRevenueSummary;
 import company.aura.erp.dto.payment.CardBrandPaymentSummary;
+import company.aura.erp.dto.report.CashFlowDateAmountSummary;
 import company.aura.erp.entity.PaymentTransactionEntity;
 import company.aura.erp.enums.PaymentMethod;
 import company.aura.erp.enums.PaymentTransactionStatus;
@@ -129,6 +130,30 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
             @Param("hasStartDate") boolean hasStartDate,
             @Param("startDate") LocalDateTime startDate,
             @Param("hasEndDate") boolean hasEndDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+    @Query("""
+        SELECT new company.aura.erp.dto.report.CashFlowDateAmountSummary(
+            CAST(pt.paidAt AS LocalDate),
+            COALESCE(SUM(
+                CASE
+                    WHEN pt.transactionType = company.aura.erp.enums.PaymentTransactionType.PAYMENT THEN pt.amountPaid
+                    WHEN pt.transactionType = company.aura.erp.enums.PaymentTransactionType.REFUND THEN -pt.amountPaid
+                    ELSE 0
+                END
+            ), 0)
+        )
+        FROM PaymentTransactionEntity pt
+        WHERE pt.companyId = :companyId
+          AND pt.status NOT IN (company.aura.erp.enums.PaymentTransactionStatus.DELETED, company.aura.erp.enums.PaymentTransactionStatus.CANCELED)
+          AND pt.paidAt BETWEEN :startDate AND :endDate
+        GROUP BY CAST(pt.paidAt AS LocalDate)
+        ORDER BY CAST(pt.paidAt AS LocalDate) ASC
+    """)
+    List<CashFlowDateAmountSummary> summarizeDailyCashInflows(
+            @Param("companyId") Long companyId,
+            @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
 

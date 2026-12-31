@@ -2,6 +2,7 @@ package company.aura.erp.repository;
 
 import company.aura.erp.dto.dashboard.DueAlertSummary;
 import company.aura.erp.dto.payable.PayableSummaryResponse;
+import company.aura.erp.dto.report.CashFlowDateAmountSummary;
 import company.aura.erp.entity.PayableEntity;
 import company.aura.erp.enums.PayableStatus;
 import company.aura.erp.enums.PaymentMethod;
@@ -121,6 +122,26 @@ public interface PayableRepository extends JpaRepository<PayableEntity, Long> {
           AND py.dueDate BETWEEN :startDate AND :endDate
     """)
     DueAlertSummary summarizeDueBetweenByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("openStatuses") List<PayableStatus> openStatuses
+    );
+
+    @Query("""
+        SELECT new company.aura.erp.dto.report.CashFlowDateAmountSummary(
+            py.dueDate,
+            COALESCE(SUM(py.pendingAmount), 0)
+        )
+        FROM PayableEntity py
+        WHERE py.companyId = :companyId
+          AND py.pendingAmount > 0
+          AND py.status IN (:openStatuses)
+          AND py.dueDate BETWEEN :startDate AND :endDate
+        GROUP BY py.dueDate
+        ORDER BY py.dueDate ASC
+    """)
+    List<CashFlowDateAmountSummary> summarizeExpectedOutflowsByDueDate(
             @Param("companyId") Long companyId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate,

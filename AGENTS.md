@@ -37,7 +37,7 @@ Consulte este mapa para saber qual Service é dono de cada domínio antes de cri
 | **Orçamentos** | `QuoteService` (orquestrador), `QuoteItemService`, `QuoteNotificationService` |
 | **Ordens de Serviço** | `ServiceOrderService` (orquestrador), `ServiceOrderItemService`, `ServiceOrderUpdateService` |
 | **Checklists** | `ChecklistTemplateService`, `ChecklistService` |
-| **Financeiro e Comissões** | `ReceivedService` (recebíveis), `PayableService` (pagáveis), `CommissionService`, `CommissionRuleService`, `ReportPaymentService` |
+| **Financeiro e Comissões** | `ReceivedService` (recebíveis), `PayableService` (pagáveis), `CommissionService`, `CommissionRuleService`, `ReportPaymentService`, `ReportCashFlowService` |
 | **Fiscal / NF-e** | `InvoiceService`, `InvoiceXmlImportService`, `InvoiceXmlReaderService` (`modules/invoice`) |
 | **Catálogo e Cadastros** | `CatalogItemService`, `CatalogCategoryService`, `PartnerService`, `CollaboratorService` |
 | **Empresa e Auth** | `CompanyService`, `CompanyTermService`, `CompanyEmailService`, `UserService`, `AuthService`, `JwtService`, `CustomUserDetailsService` |
