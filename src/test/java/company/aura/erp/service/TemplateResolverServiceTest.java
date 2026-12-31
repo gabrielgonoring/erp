@@ -1,10 +1,17 @@
 package company.aura.erp.service;
 
 import company.aura.erp.modules.email.domain.template.EmailTemplate;
+import company.aura.erp.modules.email.domain.template.NotificationItem;
+import company.aura.erp.modules.email.domain.template.NotificationRequest;
+import company.aura.erp.modules.email.domain.template.Payload;
 import company.aura.erp.modules.email.enumerate.NotificationType;
 import company.aura.erp.modules.email.service.TemplateResolverService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -87,5 +94,49 @@ class TemplateResolverServiceTest {
         assertTrue(textMessage.contains("${documentType}"));
         assertTrue(textMessage.contains("${invoiceNumber}"));
         assertTrue(textMessage.contains("${amount}"));
+    }
+
+    @Test
+    @DisplayName("Deve conter os placeholders esperados no template QUOTE_SENT")
+    void shouldContainExpectedPlaceholdersInQuoteSentTemplate() {
+        EmailTemplate template = templateResolverService.getEmailTemplate(NotificationType.QUOTE_SENT);
+        String textMessage = templateResolverService.getTextMessage(NotificationType.QUOTE_SENT);
+
+        assertTrue(template.getSubject().contains("${quoteId}"));
+        assertTrue(template.getSubject().contains("${companyName}"));
+        assertTrue(template.getHtml().contains("${customerName}"));
+        assertTrue(template.getHtml().contains("${quoteValidUntil}"));
+        assertTrue(template.getHtml().contains("${itemsHtml}"));
+        assertTrue(template.getHtml().contains("${freightAmount}"));
+        assertTrue(template.getHtml().contains("${discountAmount}"));
+        assertTrue(template.getHtml().contains("${amount}"));
+        assertTrue(template.getHtml().contains("${quoteNotes}"));
+
+        assertTrue(textMessage.contains("${customerName}"));
+        assertTrue(textMessage.contains("${quoteValidUntil}"));
+        assertTrue(textMessage.contains("${itemsText}"));
+        assertTrue(textMessage.contains("${amount}"));
+    }
+
+    @Test
+    @DisplayName("Deve renderizar itemsHtml com escape HTML e itemsText em texto limpo")
+    void shouldRenderGenericItemsHtmlAndTextInReplacer() {
+        Payload payload = new Payload();
+        payload.setItems(List.of(NotificationItem.builder()
+                .description("Cabo <HDMI>")
+                .quantity(new BigDecimal("2.0000"))
+                .unitPrice(new BigDecimal("50.00"))
+                .totalPrice(new BigDecimal("100.00"))
+                .build()));
+
+        NotificationRequest request = new NotificationRequest();
+        request.setPayload(payload);
+
+        Map<String, String> replacer = NotificationType.QUOTE_SENT.buildReplacer(request);
+
+        assertTrue(replacer.get("itemsHtml").contains("<tr>"));
+        assertTrue(replacer.get("itemsHtml").contains("Cabo &lt;HDMI&gt;"));
+        assertTrue(replacer.get("itemsHtml").contains(">2<"));
+        assertTrue(replacer.get("itemsText").contains("- Cabo <HDMI> | Qtd: 2"));
     }
 }

@@ -2,17 +2,20 @@ package company.aura.erp.modules.email.enumerate;
 
 import company.aura.erp.modules.email.domain.template.Company;
 import company.aura.erp.modules.email.domain.template.Customer;
+import company.aura.erp.modules.email.domain.template.NotificationItem;
 import company.aura.erp.modules.email.domain.template.NotificationRequest;
 import company.aura.erp.modules.email.domain.template.Payload;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.text.StringEscapeUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 
 @Getter
@@ -27,7 +30,14 @@ public enum Field {
     PAYMENT_METHOD("paymentMethod", request -> getStringInPayload(request, Payload::getPaymentMethod, "Não informado")),
     RESET_PASSWORD_URL("changePasswordUrl", request -> getStringInPayload(request, Payload::getResetPasswordUrl, "")),
     INVOICE_NUMBER("invoiceNumber", request -> getStringInPayload(request, Payload::getInvoiceNumber, "Não informado")),
-    DOCUMENT_TYPE("documentType", request -> getStringInPayload(request, Payload::getDocumentType, "Nota Fiscal"));
+    DOCUMENT_TYPE("documentType", request -> getStringInPayload(request, Payload::getDocumentType, "Nota Fiscal")),
+    QUOTE_ID("quoteId", request -> Field.getNumberInPayload(request, Payload::getQuoteId)),
+    QUOTE_VALID_UNTIL("quoteValidUntil", request -> Field.getDateInPayload(request, Payload::getQuoteValidUntil)),
+    FREIGHT_AMOUNT("freightAmount", request -> Field.getAmountInPayload(request, Payload::getFreightAmount)),
+    DISCOUNT_AMOUNT("discountAmount", request -> Field.getAmountInPayload(request, Payload::getDiscountAmount)),
+    QUOTE_NOTES("quoteNotes", request -> getStringInPayload(request, Payload::getQuoteNotes, "Nenhuma observação")),
+    ITEMS_HTML("itemsHtml", Field::buildItemsHtmlInPayload),
+    ITEMS_TEXT("itemsText", Field::buildItemsTextInPayload);
 
     private final String replaceCode;
     private final Function<NotificationRequest, String> retriveValue;
@@ -106,6 +116,61 @@ public enum Field {
         String retrievedValue = getValueFunction.apply(notificationRequest.getCompany());
 
         return StringUtils.defaultIfBlank(retrievedValue, defaultValue);
+    }
+
+    private static String buildItemsHtmlInPayload(NotificationRequest notificationRequest) {
+        if (notificationRequest == null
+                || notificationRequest.getPayload() == null
+                || notificationRequest.getPayload().getItems() == null
+                || notificationRequest.getPayload().getItems().isEmpty()) {
+            return "";
+        }
+
+        return notificationRequest.getPayload().getItems().stream()
+                .map(Field::formatItemHtmlRow)
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String formatItemHtmlRow(NotificationItem item) {
+        String safeDescription = StringEscapeUtils.escapeHtml4(StringUtils.defaultString(item.getDescription()));
+        String quantity = formatQuantity(item.getQuantity());
+        String unitPrice = formatNumber(item.getUnitPrice() != null ? item.getUnitPrice() : BigDecimal.ZERO);
+        String totalPrice = formatNumber(item.getTotalPrice() != null ? item.getTotalPrice() : BigDecimal.ZERO);
+
+        return String.format(
+                "<tr><td style=\"padding: 8px; border: 1px solid #ddd;\">%s</td>"
+                        + "<td style=\"padding: 8px; border: 1px solid #ddd;\">%s</td>"
+                        + "<td style=\"padding: 8px; border: 1px solid #ddd;\">R$ %s</td>"
+                        + "<td style=\"padding: 8px; border: 1px solid #ddd;\">R$ %s</td></tr>",
+                safeDescription, quantity, unitPrice, totalPrice
+        );
+    }
+
+    private static String buildItemsTextInPayload(NotificationRequest notificationRequest) {
+        if (notificationRequest == null
+                || notificationRequest.getPayload() == null
+                || notificationRequest.getPayload().getItems() == null
+                || notificationRequest.getPayload().getItems().isEmpty()) {
+            return "";
+        }
+
+        return notificationRequest.getPayload().getItems().stream()
+                .map(Field::formatItemTextLine)
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String formatItemTextLine(NotificationItem item) {
+        String description = StringUtils.defaultString(item.getDescription());
+        String quantity = formatQuantity(item.getQuantity());
+        String unitPrice = formatNumber(item.getUnitPrice() != null ? item.getUnitPrice() : BigDecimal.ZERO);
+        String totalPrice = formatNumber(item.getTotalPrice() != null ? item.getTotalPrice() : BigDecimal.ZERO);
+
+        return String.format("- %s | Qtd: %s | Unit: R$ %s | Total: R$ %s",
+                description, quantity, unitPrice, totalPrice);
+    }
+
+    private static String formatQuantity(BigDecimal quantity) {
+        return quantity != null ? quantity.stripTrailingZeros().toPlainString() : "0";
     }
 
     private static String formatNumber(BigDecimal decimal) {

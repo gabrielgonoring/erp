@@ -3,13 +3,18 @@ package company.aura.erp.service;
 import company.aura.erp.dto.order.OrderCreateRequest;
 import company.aura.erp.dto.order.OrderResponse;
 import company.aura.erp.dto.quote.*;
+import company.aura.erp.entity.CompanyEmailConfigEntity;
+import company.aura.erp.entity.CompanyEntity;
 import company.aura.erp.entity.PartnerEntity;
 import company.aura.erp.entity.QuoteEntity;
 import company.aura.erp.entity.QuoteItemEntity;
 import company.aura.erp.enums.CatalogItemType;
 import company.aura.erp.enums.QuoteStatus;
 import company.aura.erp.enums.QuoteTargetType;
+import company.aura.erp.modules.email.domain.template.NotificationRequest;
+import company.aura.erp.modules.email.enumerate.NotificationType;
 import company.aura.erp.repository.CollaboratorRepository;
+import company.aura.erp.repository.CompanyRepository;
 import company.aura.erp.repository.PartnerRepository;
 import company.aura.erp.repository.QuoteRepository;
 import company.aura.erp.security.UserPrincipal;
@@ -46,10 +51,19 @@ class QuoteServiceTest {
     private CollaboratorRepository collaboratorRepository;
 
     @Mock
+    private CompanyRepository companyRepository;
+
+    @Mock
     private QuoteItemService quoteItemService;
 
     @Mock
     private OrderService orderService;
+
+    @Mock
+    private CompanyEmailService companyEmailService;
+
+    @Mock
+    private QuoteNotificationService quoteNotificationService;
 
     @InjectMocks
     private QuoteService quoteService;
@@ -214,5 +228,115 @@ class QuoteServiceTest {
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
         verify(quoteRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve marcar orçamento como SENT sem disparar e-mail quando sendEmail for false ou omitido")
+    void shouldMarkQuoteAsSentWithoutEmailWhenSendEmailIsFalse() {
+        QuoteEntity quote = QuoteEntity.builder()
+                .id(100L)
+                .companyId(10L)
+                .partnerId(2L)
+                .status(QuoteStatus.DRAFT)
+                .validUntil(LocalDate.now().plusDays(5))
+                .build();
+        QuoteItemEntity item = QuoteItemEntity.builder().id(1L).quoteId(100L).build();
+
+        when(quoteRepository.findByIdAndCompanyId(100L, 10L)).thenReturn(Optional.of(quote));
+        when(quoteItemService.findItemsByQuoteId(100L)).thenReturn(List.of(item));
+        when(quoteRepository.save(any(QuoteEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(partnerRepository.findByIdAndCompanyId(2L, 10L))
+                .thenReturn(Optional.of(PartnerEntity.builder().id(2L).name("Cliente A").build()));
+
+        QuoteResponse response = quoteService.sendQuote(100L, null, userPrincipal);
+
+        assertEquals(QuoteStatus.SENT, response.getStatus());
+        verifyNoInteractions(companyEmailService, quoteNotificationService);
+    }
+
+    @Test
+    @DisplayName("Deve lançar 422 quando sendEmail for true e empresa não tiver QUOTE_SENT configurado")
+    void shouldThrowUnprocessableEntityWhenCompanyHasNoActiveQuoteEmailConfig() {
+        QuoteEntity quote = QuoteEntity.builder()
+                .id(100L)
+                .companyId(10L)
+                .partnerId(2L)
+                .status(QuoteStatus.DRAFT)
+                .validUntil(LocalDate.now().plusDays(5))
+                .build();
+        QuoteItemEntity item = QuoteItemEntity.builder().id(1L).quoteId(100L).build();
+
+        when(quoteRepository.findByIdAndCompanyId(100L, 10L)).thenReturn(Optional.of(quote));
+        when(quoteItemService.findItemsByQuoteId(100L)).thenReturn(List.of(item));
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.QUOTE_SENT)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> quoteService.sendQuote(100L, QuoteSendRequest.builder().sendEmail(true).build(), userPrincipal));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(quoteRepository, never()).save(any());
+        verifyNoInteractions(quoteNotificationService);
+    }
+
+    @Test
+    @DisplayName("Deve lançar 422 quando sendEmail for true e cliente não tiver e-mail cadastrado nem informado")
+    void shouldThrowUnprocessableEntityWhenRecipientEmailIsMissing() {
+        QuoteEntity quote = QuoteEntity.builder()
+                .id(100L)
+                .companyId(10L)
+                .partnerId(2L)
+                .status(QuoteStatus.DRAFT)
+                .validUntil(LocalDate.now().plusDays(5))
+                .build();
+        QuoteItemEntity item = QuoteItemEntity.builder().id(1L).quoteId(100L).build();
+        PartnerEntity partner = PartnerEntity.builder().id(2L).companyId(10L).name("Cliente A").build();
+
+        when(quoteRepository.findByIdAndCompanyId(100L, 10L)).thenReturn(Optional.of(quote));
+        when(quoteItemService.findItemsByQuoteId(100L)).thenReturn(List.of(item));
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.QUOTE_SENT))
+                .thenReturn(Optional.of(CompanyEmailConfigEntity.builder().id(1L).build()));
+        when(partnerRepository.findByIdAndCompanyId(2L, 10L)).thenReturn(Optional.of(partner));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> quoteService.sendQuote(100L, QuoteSendRequest.builder().sendEmail(true).build(), userPrincipal));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatusCode());
+        verify(quoteRepository, never()).save(any());
+        verifyNoInteractions(quoteNotificationService);
+    }
+
+    @Test
+    @DisplayName("Deve reenviar orçamento em SENT quando sendEmail for true usando e-mail informado")
+    void shouldResendQuoteEmailWhenAlreadySent() {
+        QuoteEntity quote = QuoteEntity.builder()
+                .id(100L)
+                .companyId(10L)
+                .partnerId(2L)
+                .status(QuoteStatus.SENT)
+                .validUntil(LocalDate.now().plusDays(5))
+                .build();
+        QuoteItemEntity item = QuoteItemEntity.builder().id(1L).quoteId(100L).build();
+        PartnerEntity partner = PartnerEntity.builder().id(2L).companyId(10L).name("Cliente A").email("cad@teste.com").build();
+        NotificationRequest notificationRequest = new NotificationRequest();
+        notificationRequest.setReceiveEmail("outro@teste.com");
+
+        when(quoteRepository.findByIdAndCompanyId(100L, 10L)).thenReturn(Optional.of(quote));
+        when(quoteItemService.findItemsByQuoteId(100L)).thenReturn(List.of(item));
+        when(companyEmailService.resolveActiveConfig(10L, NotificationType.QUOTE_SENT))
+                .thenReturn(Optional.of(CompanyEmailConfigEntity.builder().id(1L).build()));
+        when(partnerRepository.findByIdAndCompanyId(2L, 10L)).thenReturn(Optional.of(partner));
+        when(quoteRepository.save(any(QuoteEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(companyRepository.findById(10L)).thenReturn(Optional.of(CompanyEntity.builder().id(10L).corporateName("Aura").build()));
+        when(quoteNotificationService.buildNotificationRequest(any(), eq(partner), eq(quote), eq(List.of(item)), eq("outro@teste.com")))
+                .thenReturn(notificationRequest);
+
+        QuoteResponse response = quoteService.sendQuote(
+                100L,
+                QuoteSendRequest.builder().sendEmail(true).email("outro@teste.com").build(),
+                userPrincipal
+        );
+
+        assertEquals(QuoteStatus.SENT, response.getStatus());
+        verify(quoteNotificationService).sendQuoteNotification(notificationRequest, 100L, 10L);
     }
 }

@@ -18,6 +18,7 @@ public class TemplateResolverService {
             case INSTALLMENT_NOTIFY -> getInstallmentMessage();
             case FORGOT_PASSWORD -> getChangePassWordMessage();
             case INVOICE_LINKED -> getInvoiceLinkedMessage();
+            case QUOTE_SENT -> getQuoteSentMessage();
         };
     }
 
@@ -26,6 +27,7 @@ public class TemplateResolverService {
             case INSTALLMENT_NOTIFY -> getInstallmentEmailTemplate();
             case FORGOT_PASSWORD -> getChangePassEmailTemplate();
             case INVOICE_LINKED -> getInvoiceLinkedEmailTemplate();
+            case QUOTE_SENT -> getQuoteSentEmailTemplate();
         };
     }
 
@@ -203,6 +205,75 @@ public class TemplateResolverService {
               <p style="margin: 5px 0;"><strong>Valor Total:</strong> R$ ${amount}</p>
             </div>
             <p>Os arquivos disponíveis da nota fiscal (PDF e/ou XML) seguem em anexo neste e-mail.</p>
+            <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+            <p style="font-size: 12px; color: #777;">
+              Esta é uma mensagem automática enviada pelo sistema Ajeite em nome de ${companyName}.
+            </p>
+          </div>
+        </body>
+        </html>""";
+    }
+
+    // ----------------------------------------- QUOTE SENT ------------------------------------
+
+    private String getQuoteSentMessage() {
+        return """
+        Olá, ${customerName}!
+
+        Segue o orçamento #${quoteId} enviado por ${companyName}.
+
+        Validade: ${quoteValidUntil}
+        Itens:
+        ${itemsText}
+
+        Frete: R$ ${freightAmount}
+        Desconto: R$ ${discountAmount}
+        Valor Total: R$ ${amount}
+
+        Observações: ${quoteNotes}
+
+        Atenciosamente,
+        Equipe ${companyName}""";
+    }
+
+    private EmailTemplate getQuoteSentEmailTemplate() {
+        return EmailTemplate.builder()
+                .subject("Orçamento #${quoteId} - ${companyName}")
+                .html(getQuoteSentEmailHtml())
+                .build();
+    }
+
+    private String getQuoteSentEmailHtml() {
+        return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+        </head>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+          <div style="max-width: 640px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+            <h2 style="color: #1a73e8; margin-top: 0;">Orçamento #${quoteId}</h2>
+            <p>Olá, <strong>${customerName}</strong>!</p>
+            <p><strong>${companyName}</strong> enviou uma proposta comercial para sua análise (válida até <strong>${quoteValidUntil}</strong>):</p>
+            <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
+              <thead>
+                <tr style="background-color: #f1f3f4; text-align: left;">
+                  <th style="padding: 8px; border: 1px solid #ddd;">Item</th>
+                  <th style="padding: 8px; border: 1px solid #ddd;">Qtd</th>
+                  <th style="padding: 8px; border: 1px solid #ddd;">Unitário</th>
+                  <th style="padding: 8px; border: 1px solid #ddd;">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsHtml}
+              </tbody>
+            </table>
+            <div style="background-color: #f8f9fa; padding: 15px; border-left: 4px solid #1a73e8; margin: 15px 0;">
+              <p style="margin: 5px 0;"><strong>Frete:</strong> R$ ${freightAmount}</p>
+              <p style="margin: 5px 0;"><strong>Desconto:</strong> R$ ${discountAmount}</p>
+              <p style="margin: 5px 0; font-size: 16px;"><strong>Valor Total:</strong> R$ ${amount}</p>
+              <p style="margin: 8px 0 0 0;"><strong>Observações:</strong> ${quoteNotes}</p>
+            </div>
             <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
             <p style="font-size: 12px; color: #777;">
               Esta é uma mensagem automática enviada pelo sistema Ajeite em nome de ${companyName}.

@@ -112,9 +112,10 @@ public class QuoteController {
     @PostMapping("/{id}/send")
     public ResponseEntity<QuoteResponse> sendQuote(
             @PathVariable Long id,
+            @RequestBody(required = false) @Valid QuoteSendRequest request,
             @AuthenticationPrincipal UserPrincipal userPrincipal
     ) {
-        QuoteResponse response = quoteService.sendQuote(id, userPrincipal);
+        QuoteResponse response = quoteService.sendQuote(id, request, userPrincipal);
         return ResponseEntity.ok(response);
     }
 

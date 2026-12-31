@@ -6,6 +6,7 @@ import company.aura.erp.dto.order.OrderResponse;
 import company.aura.erp.dto.order.OrderShippingRequest;
 import company.aura.erp.dto.quote.*;
 import company.aura.erp.entity.CollaboratorEntity;
+import company.aura.erp.entity.CompanyEntity;
 import company.aura.erp.entity.PartnerEntity;
 import company.aura.erp.entity.QuoteEntity;
 import company.aura.erp.entity.QuoteItemEntity;
@@ -15,12 +16,16 @@ import company.aura.erp.enums.QuoteStatus;
 import company.aura.erp.enums.QuoteTargetType;
 import company.aura.erp.mapper.QuoteItemMapper;
 import company.aura.erp.mapper.QuoteMapper;
+import company.aura.erp.modules.email.domain.template.NotificationRequest;
+import company.aura.erp.modules.email.enumerate.NotificationType;
 import company.aura.erp.repository.CollaboratorRepository;
+import company.aura.erp.repository.CompanyRepository;
 import company.aura.erp.repository.PartnerRepository;
 import company.aura.erp.repository.QuoteRepository;
 import company.aura.erp.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -45,8 +50,11 @@ public class QuoteService {
     private final QuoteRepository quoteRepository;
     private final PartnerRepository partnerRepository;
     private final CollaboratorRepository collaboratorRepository;
+    private final CompanyRepository companyRepository;
     private final QuoteItemService quoteItemService;
     private final OrderService orderService;
+    private final CompanyEmailService companyEmailService;
+    private final QuoteNotificationService quoteNotificationService;
 
     @Transactional
     public QuoteResponse createQuote(QuoteCreateRequest request, UserPrincipal userPrincipal) {
@@ -230,24 +238,54 @@ public class QuoteService {
     }
 
     @Transactional
-    public QuoteResponse sendQuote(Long id, UserPrincipal userPrincipal) {
+    public QuoteResponse sendQuote(Long id, QuoteSendRequest request, UserPrincipal userPrincipal) {
         Long companyId = userPrincipal.getCompanyId();
-        log.info("sendQuote() - START - quoteId={}, companyId={}", id, companyId);
+        boolean shouldSendEmail = request != null && Boolean.TRUE.equals(request.getSendEmail());
+        log.info("sendQuote() - START - quoteId={}, companyId={}, sendEmail={}", id, companyId, shouldSendEmail);
 
         QuoteEntity quote = findActiveQuote(id, companyId);
-        if (quote.getStatus() != QuoteStatus.DRAFT) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Apenas orçamentos em rascunho podem ser marcados como enviados.");
-        }
+        validateSendable(quote, shouldSendEmail);
 
         List<QuoteItemEntity> items = quoteItemService.findItemsByQuoteId(quote.getId());
         if (items.isEmpty()) {
+            log.warn("sendQuote() - Quote has no items - quoteId={}, companyId={}", id, companyId);
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Adicione ao menos um item antes de enviar o orçamento.");
         }
 
-        quote.setStatus(QuoteStatus.SENT);
+        if (!shouldSendEmail) {
+            quote.setStatus(QuoteStatus.SENT);
+            QuoteEntity saved = quoteRepository.save(quote);
+            log.info("sendQuote() - END - quoteId={}, status={} (without email)", id, saved.getStatus());
+            return buildQuoteResponse(saved, items);
+        }
+
+        return sendQuoteWithEmail(quote, items, request, companyId);
+    }
+
+    private QuoteResponse sendQuoteWithEmail(
+            QuoteEntity quote,
+            List<QuoteItemEntity> items,
+            QuoteSendRequest request,
+            Long companyId
+    ) {
+        log.debug("sendQuoteWithEmail() - START - quoteId={}, companyId={}, itemsCount={}",
+                quote.getId(), companyId, items != null ? items.size() : 0);
+        validateCompanyEmailConfig(companyId);
+        PartnerEntity partner = findPartner(quote.getPartnerId(), companyId);
+        String recipientEmail = resolveRecipientEmail(request, partner, quote.getId(), companyId);
+
+        if (quote.getStatus() == QuoteStatus.DRAFT) {
+            quote.setStatus(QuoteStatus.SENT);
+        }
         QuoteEntity saved = quoteRepository.save(quote);
 
-        log.info("sendQuote() - END - quoteId={}, status={}", id, saved.getStatus());
+        CompanyEntity company = companyRepository.findById(companyId).orElse(null);
+        NotificationRequest notificationRequest = quoteNotificationService.buildNotificationRequest(
+                company, partner, saved, items, recipientEmail
+        );
+        quoteNotificationService.sendQuoteNotification(notificationRequest, saved.getId(), companyId);
+
+        log.info("sendQuote() - END - quoteId={}, status={}, recipientEmail={}", quote.getId(), saved.getStatus(), recipientEmail);
         return buildQuoteResponse(saved, items);
     }
 
@@ -455,6 +493,57 @@ public class QuoteService {
                     "Orçamento expirado. Atualize a data de validade antes de converter."
             );
         }
+    }
+
+    private void validateSendable(QuoteEntity quote, boolean shouldSendEmail) {
+        if (quote.getValidUntil() != null && quote.getValidUntil().isBefore(LocalDate.now())) {
+            log.warn("validateSendable() - Quote expired - quoteId={}, validUntil={}", quote.getId(), quote.getValidUntil());
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Orçamento expirado. Atualize a data de validade antes de enviar."
+            );
+        }
+        if (shouldSendEmail && quote.getStatus().isConvertible()) {
+            return;
+        }
+        if (!shouldSendEmail && quote.getStatus() == QuoteStatus.DRAFT) {
+            return;
+        }
+        log.warn("validateSendable() - Invalid quote status for send - quoteId={}, status={}, sendEmail={}",
+                quote.getId(), quote.getStatus(), shouldSendEmail);
+        String message = shouldSendEmail
+                ? "Orçamento no status " + quote.getStatus() + " não pode ser enviado por e-mail."
+                : "Apenas orçamentos em rascunho podem ser marcados como enviados.";
+        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, message);
+    }
+
+    private void validateCompanyEmailConfig(Long companyId) {
+        boolean hasActiveConfig = companyEmailService.resolveActiveConfig(companyId, NotificationType.QUOTE_SENT).isPresent();
+        if (!hasActiveConfig) {
+            log.warn("validateCompanyEmailConfig() - Active QUOTE_SENT email config not found - companyId={}", companyId);
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "A empresa não possui configuração ativa de e-mail para envio de orçamentos."
+            );
+        }
+    }
+
+    private String resolveRecipientEmail(QuoteSendRequest request, PartnerEntity partner, Long quoteId, Long companyId) {
+        String overrideEmail = request != null && StringUtils.isNotBlank(request.getEmail())
+                ? request.getEmail().trim()
+                : null;
+        String partnerEmail = StringUtils.defaultIfBlank(partner.getEmail(), partner.getBillingEmail());
+        String resolved = StringUtils.defaultIfBlank(overrideEmail, partnerEmail);
+        if (StringUtils.isBlank(resolved)) {
+            log.warn("resolveRecipientEmail() - Missing recipient email - quoteId={}, partnerId={}, companyId={}",
+                    quoteId, partner.getId(), companyId);
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "O cliente não possui e-mail cadastrado. Informe um e-mail para envio do orçamento."
+            );
+        }
+        log.debug("resolveRecipientEmail() - quoteId={}, recipientEmail={}", quoteId, resolved.trim());
+        return resolved.trim();
     }
 
     private QuoteResponse buildQuoteResponse(QuoteEntity quote, List<QuoteItemEntity> items) {

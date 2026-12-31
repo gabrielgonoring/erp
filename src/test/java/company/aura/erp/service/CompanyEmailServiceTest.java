@@ -345,9 +345,10 @@ class CompanyEmailServiceTest {
     void shouldReturnOnlyNonInternalEmailTypes() {
         List<EmailType> types = companyEmailService.getEmailTypes();
 
-        assertEquals(2, types.size());
+        assertEquals(3, types.size());
         assertTrue(types.stream().anyMatch(t -> "INSTALLMENT_NOTIFY".equals(t.getType())));
         assertTrue(types.stream().anyMatch(t -> "INVOICE_LINKED".equals(t.getType())));
+        assertTrue(types.stream().anyMatch(t -> "QUOTE_SENT".equals(t.getType())));
         assertFalse(types.stream().anyMatch(t -> "FORGOT_PASSWORD".equals(t.getType())));
     }
 }
