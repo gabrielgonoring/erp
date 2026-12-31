@@ -1,5 +1,6 @@
 package company.aura.erp.repository;
 
+import company.aura.erp.dto.dashboard.DueAlertSummary;
 import company.aura.erp.dto.payable.PayableSummaryResponse;
 import company.aura.erp.entity.PayableEntity;
 import company.aura.erp.enums.PayableStatus;
@@ -89,6 +90,41 @@ public interface PayableRepository extends JpaRepository<PayableEntity, Long> {
             @Param("hasPaymentMethods") boolean hasPaymentMethods,
             @Param("paymentMethods") List<PaymentMethod> paymentMethods,
             Pageable pageable
+    );
+
+    @Query("""
+        SELECT new company.aura.erp.dto.dashboard.DueAlertSummary(
+            COUNT(py),
+            COALESCE(SUM(py.pendingAmount), 0)
+        )
+        FROM PayableEntity py
+        WHERE py.companyId = :companyId
+          AND py.pendingAmount > 0
+          AND py.status IN (:openStatuses)
+          AND py.dueDate < :today
+    """)
+    DueAlertSummary summarizeOverdueByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("today") LocalDate today,
+            @Param("openStatuses") List<PayableStatus> openStatuses
+    );
+
+    @Query("""
+        SELECT new company.aura.erp.dto.dashboard.DueAlertSummary(
+            COUNT(py),
+            COALESCE(SUM(py.pendingAmount), 0)
+        )
+        FROM PayableEntity py
+        WHERE py.companyId = :companyId
+          AND py.pendingAmount > 0
+          AND py.status IN (:openStatuses)
+          AND py.dueDate BETWEEN :startDate AND :endDate
+    """)
+    DueAlertSummary summarizeDueBetweenByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("openStatuses") List<PayableStatus> openStatuses
     );
 
 }

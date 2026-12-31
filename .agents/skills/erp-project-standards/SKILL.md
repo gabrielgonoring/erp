@@ -60,7 +60,7 @@ Este guia define as convenções arquiteturais, de código limpo e de implementa
 
 ## 5. DTOs (POJO + Lombok), Bean Validation e Mappers Estáticos
 
-- **DTOs como POJO + Lombok:** Novos DTOs (`*Request`, `*Response`, `*SummaryResponse`) devem ser criados como **POJO com Lombok** (`@Data`, `@Builder`, `@NoArgsConstructor`, `@AllArgsConstructor`), e não como `record`.
+- **DTOs como POJO + Lombok:** Novos DTOs (`*Request`, `*Response`, `*SummaryResponse`) devem ser criados como **POJO com Lombok** (`@Data`, `@Builder`, `@NoArgsConstructor`, `@AllArgsConstructor`), e não como `record`. **Exceção:** projeções usadas exclusivamente para recuperar dados de `SELECT new ...` no JPA/JPQL (ex.: `DueAlertSummary`) podem ser criadas como `record`.
 - **Bean Validation nos Requests:** Concentre validações estruturais nos `*Request` (`@NotNull`, `@NotBlank`, `@Positive`, `List<@Valid ...>`) com mensagens em português, deixando o Service focado em regras de negócio.
 - **Nunca exponha entidades JPA:** Services públicos devem retornar DTOs.
 - **Mappers estáticos puros nas duas direções:**

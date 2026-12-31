@@ -1,5 +1,6 @@
 package company.aura.erp.repository;
 
+import company.aura.erp.dto.dashboard.DueAlertSummary;
 import company.aura.erp.dto.dashboard.ReceivablesKpiSummary;
 import company.aura.erp.dto.job.ReceivableDueNotice;
 import company.aura.erp.dto.order.ReceivableSummaryResponse;
@@ -152,5 +153,40 @@ public interface ReceivableRepository extends JpaRepository<ReceivableEntity, Lo
             @Param("dueDate") LocalDate dueDate,
             @Param("excludedStatuses") List<ReceivableStatus> excludedStatuses,
             Pageable pageable
+    );
+
+    @Query("""
+        SELECT new company.aura.erp.dto.dashboard.DueAlertSummary(
+            COUNT(r),
+            COALESCE(SUM(r.pendingAmount), 0)
+        )
+        FROM ReceivableEntity r
+        WHERE r.companyId = :companyId
+          AND r.pendingAmount > 0
+          AND r.status IN (:openStatuses)
+          AND r.dueDate < :today
+    """)
+    DueAlertSummary summarizeOverdueByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("today") LocalDate today,
+            @Param("openStatuses") List<ReceivableStatus> openStatuses
+    );
+
+    @Query("""
+        SELECT new company.aura.erp.dto.dashboard.DueAlertSummary(
+            COUNT(r),
+            COALESCE(SUM(r.pendingAmount), 0)
+        )
+        FROM ReceivableEntity r
+        WHERE r.companyId = :companyId
+          AND r.pendingAmount > 0
+          AND r.status IN (:openStatuses)
+          AND r.dueDate BETWEEN :startDate AND :endDate
+    """)
+    DueAlertSummary summarizeDueBetweenByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("openStatuses") List<ReceivableStatus> openStatuses
     );
 }
