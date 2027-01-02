@@ -116,8 +116,6 @@ public class AttachmentService {
             return MediaType.IMAGE_JPEG_VALUE;
         } else if (lower.endsWith(".txt")) {
             return MediaType.TEXT_PLAIN_VALUE;
-        } else if (lower.endsWith(".html")) {
-            return MediaType.TEXT_HTML_VALUE;
         }
         return MediaType.APPLICATION_OCTET_STREAM_VALUE;
     }

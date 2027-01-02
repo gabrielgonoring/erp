@@ -30,4 +30,8 @@ public enum NotificationType {
     public Map<String, String> buildReplacer(NotificationRequest notificationRequest) {
         return this.fields.stream().collect(Collectors.toMap(Field::getReplaceCode, field -> field.retrieveValueInRequest(notificationRequest)));
     }
+
+    public Map<String, String> buildHtmlReplacer(NotificationRequest notificationRequest) {
+        return this.fields.stream().collect(Collectors.toMap(Field::getReplaceCode, field -> field.retrieveHtmlValueInRequest(notificationRequest)));
+    }
 }

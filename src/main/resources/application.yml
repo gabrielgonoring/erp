@@ -79,12 +79,12 @@ app:
     max-age-seconds: ${APP_COOKIE_MAX_AGE_SECONDS:86400}
 
 jwt:
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  secret: ${JWT_SECRET:}
   expiration: ${JWT_EXPIRATION:86400000} # 24 horas (em milissegundos)
 
 security:
   job:
-    api-key: ${JOB_API_KEY:aura-erp-job-secret-key-default}
+    api-key: ${JOB_API_KEY:}
     header-name: ${JOB_API_KEY_HEADER:X-API-KEY}
 
 cloudflare:
@@ -96,6 +96,8 @@ cloudflare:
     public-url: ${CLOUDFLARE_R2_PUBLIC_URL:}
     endpoint: ${CLOUDFLARE_R2_ENDPOINT:}
     trust-all-certificates: ${CLOUDFLARE_R2_TRUST_ALL:false}
+    allowed-extensions: ${CLOUDFLARE_R2_ALLOWED_EXTENSIONS:pdf,xml,png,jpg,jpeg,webp,txt,csv}
+    allowed-content-types: ${CLOUDFLARE_R2_ALLOWED_CONTENT_TYPES:application/pdf,application/xml,text/xml,image/png,image/jpeg,image/webp,text/plain,text/csv}
 
 aws:
   ses:

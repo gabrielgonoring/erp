@@ -157,6 +157,10 @@ public class InvoiceService {
         log.info("list() - START - companyId={}, partnerIds={}, externalReference={}, operationType={}, documentType={}, status={}, pageable={}",
                 companyId, partnerIds, externalReference, operationType, documentType, status, pageable);
 
+        if (companyId == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse usuário não possui empresa vinculada.");
+        }
+
         Specification<InvoiceEntity> spec = InvoiceSpecification.filter(
                 companyId, partnerIds, externalReference, operationType, documentType, status
         );

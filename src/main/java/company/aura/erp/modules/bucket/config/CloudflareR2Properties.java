@@ -22,6 +22,9 @@ public class CloudflareR2Properties {
      */
     private Boolean trustAllCertificates = false;
 
+    private String allowedExtensions = "pdf,xml,png,jpg,jpeg,webp,txt,csv";
+    private String allowedContentTypes = "application/pdf,application/xml,text/xml,image/png,image/jpeg,image/webp,text/plain,text/csv";
+
     public String getEndpointUri() {
         if (endpoint != null && !endpoint.isBlank()) {
             return endpoint.trim();

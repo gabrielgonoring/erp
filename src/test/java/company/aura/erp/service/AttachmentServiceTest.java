@@ -88,7 +88,7 @@ class AttachmentServiceTest {
             "foto.jpg, image/jpeg",
             "foto.jpeg, image/jpeg",
             "dados.txt, text/plain",
-            "pagina.html, text/html",
+            "pagina.html, application/octet-stream",
             "arquivo.xyz, application/octet-stream"
     })
     @DisplayName("Deve determinar o Content-Type corretamente baseado na extensão do arquivo")

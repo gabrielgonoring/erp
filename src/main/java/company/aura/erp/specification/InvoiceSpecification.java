@@ -21,13 +21,14 @@ public class InvoiceSpecification {
             String status
     ) {
         return (root, query, cb) -> {
+            if (companyId == null) {
+                return cb.disjunction();
+            }
+
             List<Predicate> predicates = new ArrayList<>();
 
             predicates.add(cb.notEqual(cb.upper(root.get("status")), InvoiceStatus.DELETED.name()));
-
-            if (companyId != null) {
-                predicates.add(cb.equal(root.get("companyId"), companyId));
-            }
+            predicates.add(cb.equal(root.get("companyId"), companyId));
 
             if (partnerIds != null && !partnerIds.isEmpty()) {
                 List<Long> cleanPartnerIds = partnerIds.stream()

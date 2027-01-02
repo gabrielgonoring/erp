@@ -89,17 +89,12 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é permitido apagar o próprio usuário logado.");
         }
 
-        if (currentUser.getCompanyId()==null) {
+        if (currentUser.getCompanyId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seu usuário não está vinculado a uma empresa.");
         }
 
-
-        UserEntity user = userRepository.findById(id)
+        UserEntity user = userRepository.findByIdAndCompanyId(id, currentUser.getCompanyId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado."));
-
-        if (!user.getCompanyId().equals(currentUser.getCompanyId())){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Esse usuário não pertence a sua empresa");
-        }
 
         user.setStatus(UserStatus.DELETED.name());
         userRepository.save(user);
@@ -122,10 +117,12 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Usuário inativo ou desativado.");
         }
 
-        if (request.currentPassword() != null && !request.currentPassword().isBlank()) {
-            if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A senha atual informada está incorreta.");
-            }
+        boolean hasCurrentPassword = request.currentPassword() != null && !request.currentPassword().isBlank();
+        if (!user.isTemporaryPassword() && !hasCurrentPassword) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A senha atual é obrigatória.");
+        }
+        if (hasCurrentPassword && !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A senha atual informada está incorreta.");
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));

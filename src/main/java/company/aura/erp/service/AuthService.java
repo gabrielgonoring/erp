@@ -92,7 +92,7 @@ public class AuthService {
 
     @Transactional
     public void resetPassword(ResetPasswordRequest request) {
-        log.info("resetPassword() - [START] - code: {}",request.code());
+        log.info("resetPassword() - [START]");
         UserEntity user = userRepository.findByResetPasswordToken(request.code())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código de redefinição de senha inválido ou inexistente."));
 

@@ -203,7 +203,7 @@ class UserServiceTest {
                 .status("ACTIVE")
                 .build();
 
-        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdAndCompanyId(2L, 10L)).thenReturn(Optional.of(user));
 
         userService.deleteUser(2L, currentUser);
 
@@ -258,7 +258,7 @@ class UserServiceTest {
                 .authorities(Collections.emptyList())
                 .build();
 
-        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+        when(userRepository.findByIdAndCompanyId(999L, 10L)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(
                 ResponseStatusException.class,
@@ -270,30 +270,71 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("Deve lançar BAD_REQUEST quando o usuário pertencer a outra empresa")
-    void shouldThrowBadRequestWhenUserBelongsToDifferentCompany() {
+    @DisplayName("Deve lançar NOT_FOUND quando o usuário pertencer a outra empresa")
+    void shouldThrowNotFoundWhenUserBelongsToDifferentCompany() {
         UserPrincipal currentUser = UserPrincipal.builder()
                 .id(1L)
                 .companyId(10L)
                 .authorities(Collections.emptyList())
                 .build();
 
-        UserEntity userFromOtherCompany = UserEntity.builder()
-                .id(2L)
-                .companyId(20L)
-                .status("ACTIVE")
-                .build();
-
-        when(userRepository.findById(2L)).thenReturn(Optional.of(userFromOtherCompany));
+        when(userRepository.findByIdAndCompanyId(2L, 10L)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(
                 ResponseStatusException.class,
                 () -> userService.deleteUser(2L, currentUser)
         );
 
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
-        assertEquals("Esse usuário não pertence a sua empresa", ex.getReason());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("Usuário não encontrado.", ex.getReason());
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve lançar BAD_REQUEST ao alterar senha sem informar senha atual quando não é senha temporária")
+    void shouldThrowBadRequestWhenCurrentPasswordMissingAndNotTemporary() {
+        UserEntity user = UserEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .passwordHash("encodedCurrent")
+                .status("ACTIVE")
+                .temporaryPassword(false)
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        ChangePasswordRequest request = new ChangePasswordRequest(null, "newPass123");
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> userService.changePassword(1L, request)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("A senha atual é obrigatória.", ex.getReason());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve permitir alterar senha sem senha atual quando usuário possui senha temporária")
+    void shouldAllowChangePasswordWithoutCurrentPasswordWhenTemporary() {
+        UserEntity user = UserEntity.builder()
+                .id(1L)
+                .companyId(10L)
+                .passwordHash("encodedTemp")
+                .status("ACTIVE")
+                .temporaryPassword(true)
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("newPass123")).thenReturn("newEncodedHash");
+
+        ChangePasswordRequest request = new ChangePasswordRequest(null, "newPass123");
+        userService.changePassword(1L, request);
+
+        assertEquals("newEncodedHash", user.getPasswordHash());
+        assertFalse(user.isTemporaryPassword());
+        verify(userRepository).save(user);
     }
 
     @Test

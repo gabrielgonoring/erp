@@ -110,11 +110,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
         log.error("handleHttpMessageNotReadable() - ERROR - Corpo da requisição ausente ou mal formatado - error: {}", ex.getMessage(), ex);
-        String description = "Corpo da requisição ausente ou mal formatado.";
-        if (ex.getRootCause() != null && ex.getRootCause().getMessage() != null) {
-            description = description + " Detalhes: " + ex.getRootCause().getMessage();
-        }
-        ErrorResponse response = new ErrorResponse("Malformed JSON Request", description);
+        ErrorResponse response = new ErrorResponse("Malformed JSON Request", "Corpo da requisição ausente ou mal formatado.");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
@@ -154,16 +150,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         log.error("handleDataIntegrityViolation() - ERROR - Violação de integridade no banco de dados - error: {}", ex.getMessage(), ex);
-        String message = ex.getRootCause() != null ? ex.getRootCause().getMessage() : ex.getMessage();
-        ErrorResponse response = new ErrorResponse("Data Integrity Violation", "Violação de integridade no banco de dados. " + (message != null ? message : ""));
+        ErrorResponse response = new ErrorResponse("Data Integrity Violation", "Violação de integridade dos dados enviados.");
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneralException(Exception ex) {
         log.error("handleGeneralException() - ERROR - Erro interno inesperado no servidor - error: {}", ex.getMessage(), ex);
-        String description = ex.getMessage() != null ? ex.getMessage() : "Ocorreu um erro interno inesperado no servidor.";
-        ErrorResponse response = new ErrorResponse("Internal Server Error", description);
+        ErrorResponse response = new ErrorResponse("Internal Server Error", "Ocorreu um erro interno inesperado no servidor.");
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 }

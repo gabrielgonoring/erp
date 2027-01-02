@@ -14,7 +14,7 @@ public class JobSecurityProperties {
     /**
      * Chave de API para autenticação nos endpoints de Jobs (/api/jobs/**).
      */
-    private String apiKey = "aura-erp-job-secret-key-default";
+    private String apiKey;
 
     /**
      * Nome do cabeçalho HTTP esperado para a API Key. Padrão: X-API-KEY.

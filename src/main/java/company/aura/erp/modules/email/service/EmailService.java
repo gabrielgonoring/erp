@@ -47,12 +47,13 @@ public class EmailService {
             }
 
             Map<String, String> replacers = getReplacersByNotificationType(type, request);
+            Map<String, String> htmlReplacers = type.buildHtmlReplacer(request);
 
             EmailTemplate emailTemplate = templateResolverService.getEmailTemplate(type);
 
             String subject = StringSubstitutor.replace(emailTemplate.getSubject(), replacers);
             String textBody = StringSubstitutor.replace(templateResolverService.getTextMessage(type), replacers);
-            String htmlBody = StringSubstitutor.replace(emailTemplate.getHtml(), replacers);
+            String htmlBody = StringSubstitutor.replace(emailTemplate.getHtml(), htmlReplacers);
 
             List<DownloadedAttachment> downloadedAttachments = attachmentService.downloadAttachments(request.getAttachment());
 

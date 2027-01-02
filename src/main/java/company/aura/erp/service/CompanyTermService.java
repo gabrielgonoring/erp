@@ -35,6 +35,8 @@ public class CompanyTermService {
     ) {
         log.info("listSummarized() - START - companyId={}, search={}, status={}", companyId, search, status);
 
+        validateCompanyId(companyId);
+
         String searchTerm = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
         if (CompanyTermStatus.DELETED.equals(status)) {
             return Page.empty(pageable);
@@ -57,6 +59,8 @@ public class CompanyTermService {
     public CompanyTermResponse findById(Long termId, Long companyId) {
         log.info("findById() - START - termId={}, companyId={}", termId, companyId);
 
+        validateCompanyId(companyId);
+
         CompanyTermEntity term = findTerm(termId, companyId);
         CompanyTermResponse response = CompanyTermMapper.fromEntity(term);
 
@@ -67,6 +71,8 @@ public class CompanyTermService {
     @Transactional
     public CompanyTermResponse create(CompanyTermCreateRequest request, Long companyId) {
         log.info("create() - START - companyId={}, title={}", companyId, request.getTitle());
+
+        validateCompanyId(companyId);
 
         CompanyTermEntity term = CompanyTermMapper.toEntity(request, companyId);
 
@@ -84,6 +90,8 @@ public class CompanyTermService {
     @Transactional
     public CompanyTermResponse update(Long termId, CompanyTermUpdateRequest request, Long companyId) {
         log.info("update() - START - termId={}, companyId={}", termId, companyId);
+
+        validateCompanyId(companyId);
 
         CompanyTermEntity term = findTerm(termId, companyId);
 
@@ -109,6 +117,8 @@ public class CompanyTermService {
     public void delete(Long termId, Long companyId) {
         log.info("delete() - START - termId={}, companyId={}", termId, companyId);
 
+        validateCompanyId(companyId);
+
         CompanyTermEntity term = findTerm(termId, companyId);
         term.setStatus(CompanyTermStatus.DELETED);
         term.setIsDefault(false);
@@ -124,6 +134,12 @@ public class CompanyTermService {
             return;
         }
         findTerm(termId, companyId);
+    }
+
+    private void validateCompanyId(Long companyId) {
+        if (companyId == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse usuário não possui empresa vinculada.");
+        }
     }
 
     private CompanyTermEntity findTerm(Long termId, Long companyId) {

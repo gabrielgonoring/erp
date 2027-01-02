@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 
 @Slf4j
@@ -49,7 +51,9 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
         String expectedApiKey = jobSecurityProperties.getApiKey();
 
-        if (StringUtils.isBlank(requestApiKey) || !requestApiKey.equals(expectedApiKey)) {
+        if (StringUtils.isBlank(requestApiKey)
+                || StringUtils.isBlank(expectedApiKey)
+                || !constantTimeEquals(requestApiKey, expectedApiKey)) {
             log.warn("Tentativa de acesso não autorizada ao endpoint de jobs: {} - API Key inválida ou ausente", request.getRequestURI());
             authenticationEntryPoint.commence(
                     request,
@@ -66,5 +70,12 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean constantTimeEquals(String provided, String expected) {
+        return MessageDigest.isEqual(
+                provided.getBytes(StandardCharsets.UTF_8),
+                expected.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }

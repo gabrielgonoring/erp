@@ -24,9 +24,13 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.springframework.web.util.UriUtils;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -64,16 +68,18 @@ public class CloudflareR2Service {
                 file.getOriginalFilename() != null ? file.getOriginalFilename() : "file"
         );
 
+        String contentType = file.getContentType();
+        if (contentType == null || contentType.isBlank()) {
+            contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        }
+
+        validateAllowedUpload(originalFilename, contentType);
+
         String uniqueKey = UUID.randomUUID() + "-" + originalFilename;
 
         if (folder != null && !folder.isBlank()) {
             String sanitizedFolder = folder.replaceAll("^/+|/+$", "");
             uniqueKey = sanitizedFolder + "/" + uniqueKey;
-        }
-
-        String contentType = file.getContentType();
-        if (contentType == null || contentType.isBlank()) {
-            contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
         }
 
         try {
@@ -430,6 +436,44 @@ public class CloudflareR2Service {
             log.error("deleteMany() - ERROR - Error when deleting multiple files from bucket - error: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Erro ao excluir lote de arquivos", e);
         }
+    }
+
+    private void validateAllowedUpload(String originalFilename, String contentType) {
+        String extension = extractExtension(originalFilename);
+        Set<String> allowedExtensions = parseCsvSet(properties.getAllowedExtensions(),
+                "pdf,xml,png,jpg,jpeg,webp,txt,csv");
+        if (extension == null || !allowedExtensions.contains(extension)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Extensão de arquivo não permitida para upload.");
+        }
+
+        String normalizedMime = contentType.split(";")[0].trim().toLowerCase(Locale.ROOT);
+        Set<String> allowedMimes = parseCsvSet(properties.getAllowedContentTypes(),
+                "application/pdf,application/xml,text/xml,image/png,image/jpeg,image/webp,text/plain,text/csv");
+        if (!allowedMimes.contains(normalizedMime)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Tipo de conteúdo (Content-Type) não permitido para upload.");
+        }
+    }
+
+    private String extractExtension(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return null;
+        }
+        int lastDot = filename.lastIndexOf('.');
+        if (lastDot < 0 || lastDot == filename.length() - 1) {
+            return null;
+        }
+        return filename.substring(lastDot + 1).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private Set<String> parseCsvSet(String raw, String fallback) {
+        String source = (raw != null && !raw.isBlank()) ? raw : fallback;
+        return Arrays.stream(source.split(","))
+                .map(String::trim)
+                .map(s -> s.toLowerCase(Locale.ROOT))
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toSet());
     }
 
     private void validateKey(String key) {

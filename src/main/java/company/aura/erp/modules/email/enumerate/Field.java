@@ -28,7 +28,7 @@ public enum Field {
     INSTALLMENT_NUMBER("installmentNumber", request -> Field.getNumberInPayload(request, Payload::getInstallmentNumber)),
     INSTALLMENT_DUE_DATE("installmentDueDate", request -> Field.getDateInPayload(request, Payload::getInstallmentDueDate)),
     PAYMENT_METHOD("paymentMethod", request -> getStringInPayload(request, Payload::getPaymentMethod, "Não informado")),
-    RESET_PASSWORD_URL("changePasswordUrl", request -> getStringInPayload(request, Payload::getResetPasswordUrl, "")),
+    RESET_PASSWORD_URL("changePasswordUrl", request -> getSafeUrlInPayload(request, Payload::getResetPasswordUrl)),
     INVOICE_NUMBER("invoiceNumber", request -> getStringInPayload(request, Payload::getInvoiceNumber, "Não informado")),
     DOCUMENT_TYPE("documentType", request -> getStringInPayload(request, Payload::getDocumentType, "Nota Fiscal")),
     QUOTE_ID("quoteId", request -> Field.getNumberInPayload(request, Payload::getQuoteId)),
@@ -44,6 +44,26 @@ public enum Field {
 
     public String retrieveValueInRequest(NotificationRequest notificationRequest) {
         return retriveValue.apply(notificationRequest);
+    }
+
+    public String retrieveHtmlValueInRequest(NotificationRequest notificationRequest) {
+        String raw = retrieveValueInRequest(notificationRequest);
+        if (this == ITEMS_HTML) {
+            return raw;
+        }
+        return StringEscapeUtils.escapeHtml4(raw);
+    }
+
+    private static String getSafeUrlInPayload(NotificationRequest notificationRequest, Function<Payload, String> getValueFunction) {
+        String url = getStringInPayload(notificationRequest, getValueFunction, "");
+        if (url.isBlank()) {
+            return "";
+        }
+        String lower = url.trim().toLowerCase(Locale.ROOT);
+        if (lower.startsWith("https://") || lower.startsWith("http://")) {
+            return url.trim();
+        }
+        return "";
     }
 
     private static String getAmountInPayload(NotificationRequest notificationRequest, Function<Payload, BigDecimal> getValueFunction) {
