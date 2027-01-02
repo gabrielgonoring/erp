@@ -9,3 +9,8 @@ spring:
       ddl-auto: create-drop
   flyway:
     enabled: false
+
+app:
+  cookie:
+    secure: false
+    same-site: Lax

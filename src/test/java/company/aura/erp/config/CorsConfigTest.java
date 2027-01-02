@@ -22,14 +22,18 @@ class CorsConfigTest {
         CorsConfiguration config = source.getCorsConfiguration(request);
 
         assertNotNull(config);
-        assertNotNull(config.getAllowedOriginPatterns());
-        assertTrue(config.getAllowedOriginPatterns().contains("http://localhost:5173"));
+        assertNotNull(config.getAllowedOrigins());
+        assertTrue(config.getAllowedOrigins().contains("http://localhost:5173"));
         assertEquals("http://localhost:5173", config.checkOrigin("http://localhost:5173"));
         assertTrue(config.getAllowCredentials());
-        assertTrue(config.getAllowedHeaders().contains("*"));
+        assertTrue(config.getAllowedHeaders().contains("Content-Type"));
+        assertTrue(config.getAllowedHeaders().contains("Accept"));
+        assertTrue(config.getAllowedHeaders().contains("Authorization"));
+        assertTrue(config.getAllowedHeaders().contains("X-XSRF-TOKEN"));
         assertTrue(config.getAllowedMethods().contains("GET"));
         assertTrue(config.getAllowedMethods().contains("POST"));
         assertTrue(config.getAllowedMethods().contains("PUT"));
+        assertTrue(config.getAllowedMethods().contains("PATCH"));
         assertTrue(config.getAllowedMethods().contains("DELETE"));
         assertTrue(config.getAllowedMethods().contains("OPTIONS"));
     }

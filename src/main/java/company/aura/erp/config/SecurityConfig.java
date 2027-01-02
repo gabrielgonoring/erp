@@ -2,6 +2,7 @@ package company.aura.erp.config;
 
 import company.aura.erp.security.ApiKeyAuthenticationEntryPoint;
 import company.aura.erp.security.ApiKeyAuthenticationFilter;
+import company.aura.erp.security.CookieCsrfOriginFilter;
 import company.aura.erp.security.CustomUserDetailsService;
 import company.aura.erp.security.JwtAuthenticationEntryPoint;
 import company.aura.erp.security.JwtAuthenticationFilter;
@@ -36,6 +37,7 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final ApiKeyAuthenticationFilter apiKeyAuthenticationFilter;
     private final ApiKeyAuthenticationEntryPoint apiKeyAuthenticationEntryPoint;
+    private final CookieCsrfOriginFilter cookieCsrfOriginFilter;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -93,6 +95,7 @@ public class SecurityConfig {
                                 "/api/auth/**",
                                 "/api/auth/register",
                                 "/api/auth/login",
+                                "/api/auth/logout",
                                 "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
                                 "/v3/api-docs/**",
@@ -105,7 +108,8 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(jwtAuthenticationEntryPoint)
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(cookieCsrfOriginFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }
